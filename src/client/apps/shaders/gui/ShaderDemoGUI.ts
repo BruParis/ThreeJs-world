@@ -19,6 +19,8 @@ import { PanelColumn, accordion } from './Panels';
 import { addViewSection } from './sections/ViewSection';
 import { addScaleSection, addElevationSection, addErosionSection } from './sections/TerrainSections';
 import { addBiomesSection, type BiomeGUIContext } from './sections/BiomesSection';
+import { addPaintSection } from './sections/PaintSection';
+import type { PaintController } from '../paint/PaintController';
 
 export type { BiomeGUIContext } from './sections/BiomesSection';
 
@@ -36,8 +38,9 @@ export function buildShaderDemoGUI(
   sunLight: DirectionalLight,
   ambientLight: AmbientLight,
   biomes: BiomeGUIContext,
+  paint: PaintController,
 ): ShaderDemoGUIHandle {
-  const ctx = createGUIContext(terrain);
+  const ctx = createGUIContext(terrain, paint);
 
   const right = new PanelColumn(contentArea, 'right');
   const left  = new PanelColumn(contentArea, 'left');
@@ -56,13 +59,27 @@ export function buildShaderDemoGUI(
   addErosionSection(erosionFolder, ctx);
   accordion([scaleFolder, elevationFolder, erosionFolder]);
 
+  // ── Paint ─────────────────────────────────────────────────────────────────
+  // Painted maps of the paintable parameters (◆ in the Terrain panel).
+  const paintPane = left.addPanel('Paint');
+  const stopPainting = addPaintSection(paintPane, paint);
+  paintPane.on('fold', ({ expanded }) => { if (!expanded) stopPainting(); });
+
   // ── Biomes ────────────────────────────────────────────────────────────────
   const biomesPane = left.addPanel('Biomes', { grow: true });
-  const stopEditing = addBiomesSection(biomesPane, ctx, biomes);
+  const stopEditing = addBiomesSection(biomesPane, ctx, { ...biomes, onStartEditing: stopPainting });
   // Collapsing the panel puts the mouse back to camera-only.
   biomesPane.on('fold', ({ expanded }) => { if (!expanded) stopEditing(); });
+  // One mouse editor at a time.
+  paint.onState((c) => {
+    if (c !== 'enabled') return;
+    if (paint.enabled) {
+      stopEditing();
+      paintPane.expanded = true;
+    }
+  });
 
-  const panes = [viewPane, terrainPane, biomesPane];
+  const panes = [viewPane, terrainPane, paintPane, biomesPane];
   return {
     show:    () => { right.setVisible(true);  left.setVisible(true);  },
     hide:    () => { right.setVisible(false); left.setVisible(false); },

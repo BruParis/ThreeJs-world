@@ -13,12 +13,10 @@
 //                          out float rawN, out vec3 slope)
 //     Raw noise plus its surface gradient (tangent vec3, per terrain unit).
 //
-//   void computeElevation(vec3 P, vec3 up,
-//                         out float outElev, out float outRidge, out float outErosionDepth)
-//     Full pipeline: baseNoise → applyTerrain (with optional erosion).
-//
-//   float displNorm(vec3 P, vec3 up)
-//     Elevation only — used for finite-difference gradient baking.
+//   void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge,
+//                         out float outErosionDepth, out float outNoiseElev)
+//     Full pipeline: baseNoise → painted base elevation → applyTerrain (with
+//     optional erosion).  outNoiseElev is the noise elevation alone, [0, 1].
 //
 // Note: TerrainSample is NOT used as a function parameter type — many WebGL2
 // drivers reject struct types in parameter positions.
@@ -28,6 +26,14 @@
 //   snoise, perlinNoise            — from simplex.glsl, perlin.glsl
 //   FractalNoise3, terrainBandWeight — from fractalNoise3.glsl
 //   applyTerrain                   — from terrain.glsl
+//   paintLayer0/1/2, paintLayer0Grad — from paintMaps.glsl
+//
+// Paintable parameters (persistence, fractal gain / amp, gaussian amplitude, the
+// erosion strengths and roundings) are read from paintMaps.glsl at P instead of
+// their uniforms, so they can vary across the patch.  The pattern parameters
+// (frequencies, octaves, lacunarities, cell scale) stay uniform.  The base
+// elevation (the noise output, before erosion) can be painted with absolute
+// values; erosion then carves the painted elevation like the noise.
 //
 // Uniforms referenced (declared in the compute pass before this include):
 //   uNoiseType, uNoiseScale, uNoiseOctaves, uNoisePersistence, uNoiseLacunarity
@@ -35,6 +41,7 @@
 //   uFractalAmp, uFractalFreq, uFractalOctaves, uFractalLacunarity, uFractalGain
 //   uErosionEnabled + all uErosion* params
 //   uBandTexel   — grid spacing used to fade unresolved octaves (0 = no fading)
+//   uLoopGuard   — always 0, keeps the finite-difference loops from being unrolled
 
 // ── Noise type routing ────────────────────────────────────────────────────────
 
@@ -44,6 +51,7 @@ float _noiseFbm(vec3 P) {
   float amp    = 1.0;
   float freq   = uNoiseScale;
   float maxVal = 0.0;
+  float persistence = paintLayer0(P).y;
   for (int i = 0; i < uNoiseOctaves; i++) {
     float w = terrainBandWeight(1.0 / freq, uBandTexel);
     if (w > 0.0) {
@@ -54,7 +62,7 @@ float _noiseFbm(vec3 P) {
       total += n * amp * w;
     }
     maxVal += amp;
-    amp    *= uNoisePersistence;
+    amp    *= persistence;
     freq   *= uNoiseLacunarity;
   }
   return total / max(maxVal, 1e-6);
@@ -64,13 +72,16 @@ float _noiseFbm(vec3 P) {
 float _gaussian3D(vec3 P) {
   vec3  d     = P - uGaussCenter;
   float sigma = max(uGaussSigma, 0.001);
-  return uGaussAmplitude * exp(-dot(d, d) / (2.0 * sigma * sigma));
+  return paintLayer1(P).x * exp(-dot(d, d) / (2.0 * sigma * sigma));
 }
 
 // Returns raw noise in [-1, 1] for the active noise type.
 float baseNoise(vec3 P) {
   if (uNoiseType == 3) return _gaussian3D(P) * 2.0 - 1.0;
-  if (uNoiseType == 4) return uFractalAmp * FractalNoise3(P, uFractalFreq, uFractalOctaves, uFractalLacunarity, uFractalGain, uBandTexel).x;
+  if (uNoiseType == 4) {
+    vec4 l0 = paintLayer0(P);
+    return l0.w * FractalNoise3(P, uFractalFreq, uFractalOctaves, uFractalLacunarity, l0.z, uBandTexel).x;
+  }
   return _noiseFbm(P);
 }
 
@@ -81,10 +92,20 @@ void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope, out float rawN, out vec3
   slope = vec3(0.0);
 
   if (uNoiseType == 4) {
-    // FractalNoise3 tracks its derivative analytically.
-    vec4 n = uFractalAmp * FractalNoise3(P, uFractalFreq, uFractalOctaves, uFractalLacunarity, uFractalGain, uBandTexel);
-    rawN  = n.x;
-    slope = n.yzw - up * dot(n.yzw, up);
+    // FractalNoise3 tracks its derivative analytically.  A painted amp adds
+    // n * grad(amp) (product rule); the small effect of a painted gain is ignored.
+    vec4 l0 = paintLayer0(P);
+    vec4 n  = FractalNoise3(P, uFractalFreq, uFractalOctaves, uFractalLacunarity, l0.z, uBandTexel);
+    rawN  = l0.w * n.x;
+    slope = l0.w * n.yzw;
+    if (needSlope && uPaintEnabled == 1) {
+      vec3 t1, t2;
+      terrainTangentBasis(up, t1, t2);
+      vec4 d1, d2;
+      paintLayer0Grad(P, up, d1, d2);
+      slope += n.x * (t1 * d1.w + t2 * d2.w);
+    }
+    slope -= up * dot(slope, up);
     return;
   }
 
@@ -94,42 +115,71 @@ void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope, out float rawN, out vec3
   vec3 t1, t2;
   terrainTangentBasis(up, t1, t2);
   float GE = 0.5 / max(uNoiseScale, 0.5);
-  float fL = baseNoise(P - t1 * GE);
-  float fR = baseNoise(P + t1 * GE);
-  float fD = baseNoise(P - t2 * GE);
-  float fU = baseNoise(P + t2 * GE);
-  slope = (t1 * (fR - fL) + t2 * (fU - fD)) / (2.0 * GE);
+  // One loop (not unrollable, see uLoopGuard) so baseNoise is compiled once.
+  float d1 = 0.0, d2 = 0.0;
+  for (int k = 0; k < 4 + uLoopGuard; k++) {
+    float s = (k == 0 || k == 2) ? -1.0 : 1.0;
+    float f = baseNoise(P + (k < 2 ? t1 : t2) * (s * GE));
+    if (k < 2) d1 += s * f;
+    else       d2 += s * f;
+  }
+  slope = (t1 * d1 + t2 * d2) / (2.0 * GE);
 }
 
 // ── Pipeline: position → elevation + ridgeMap + erosionDepth ─────────────────
 
-void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, out float outErosionDepth) {
+void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, out float outErosionDepth,
+                      out float outNoiseElev) {
   outElev         = 0.0;
   outRidge        = 0.0;
   outErosionDepth = 0.0;
 
   float rawN;
   vec3  rawSlope;
-  baseNoiseAndSlope(P, up, uErosionEnabled == 1, rawN, rawSlope);
+  bool erode = uErosionEnabled == 1;
+  baseNoiseAndSlope(P, up, erode, rawN, rawSlope);
+
+  vec4 l0 = paintLayer0(P);
+  vec4 l1 = paintLayer1(P);
+  vec4 l2 = paintLayer2(P);
+
+  // Base elevation: the painted value where painted (absolute), the noise elsewhere.
+  //   e = mix(noise, v, c) = noise * (1 - c) + w,   w = v * c (l0.x), c = l3.x
+  // rawN is in [-1, 1] (elevation = rawN * 0.5 + 0.5).
+  float noiseElev = rawN * 0.5 + 0.5;
+  outNoiseElev = noiseElev;
+  float c = paintLayer3(P).x;
+  rawN = 2.0 * (noiseElev * (1.0 - c) + l0.x) - 1.0;
+  if (erode && uPaintEnabled == 1) {
+    // Slope of e: (1 - c) * noise' - noise * c' + w'  (rawN units: × 2).
+    vec3 t1, t2;
+    terrainTangentBasis(up, t1, t2);
+    vec4 w1, w2, c1, c2;
+    paintLayer0Grad(P, up, w1, w2);
+    paintLayer3Grad(P, up, c1, c2);
+    vec3 gradW = t1 * w1.x + t2 * w2.x;
+    vec3 gradC = t1 * c1.x + t2 * c2.x;
+    rawSlope = (1.0 - c) * rawSlope + 2.0 * (gradW - noiseElev * gradC);
+  }
 
   // Compute fadeTarget normalised to [-1, 1], matching the shadertoy's
   //   clamp(n.x / (HEIGHT_AMP * 0.6), -1, 1)
-  // For fractal noise, rawN = uFractalAmp * FractalNoise3.x is much smaller than 1,
+  // For fractal noise, rawN = amp * FractalNoise3.x is much smaller than 1,
   // so a plain clamp(rawN, -1, 1) leaves fadeTarget near 0 everywhere — the erosion
   // filter cannot distinguish peaks from valleys, breaking the drainage pattern.
   float fadeTarget;
   if (uNoiseType == 4) {
-    fadeTarget = clamp(rawN / max(uFractalAmp * 0.6, 1e-6), -1.0, 1.0);
+    fadeTarget = clamp(rawN / max(l0.w * 0.6, 1e-6), -1.0, 1.0);
   } else {
     fadeTarget = clamp(rawN, -1.0, 1.0);
   }
 
   applyTerrain(
     P, up, rawN, rawSlope, fadeTarget, uErosionEnabled,
-    uErosionOctaves, uErosionScale, uErosionStrength,
-    uErosionGullyWeight, uErosionDetail, uErosionLacunarity,
-    uErosionGain, uErosionCellScale, uErosionNormalization,
-    uErosionRidgeRounding, uErosionCreaseRounding,
+    uErosionOctaves, uErosionScale, l1.y /* strength */,
+    l1.z /* gully weight */, l1.w /* detail */, uErosionLacunarity,
+    l2.x /* gain */, uErosionCellScale, l2.y /* normalization */,
+    l2.z /* ridge rounding */, l2.w /* crease rounding */,
     uBandTexel,
     outElev, outRidge, outErosionDepth
   );
@@ -138,8 +188,3 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
 // Elevation only.  uElevOffset is a render-time uniform not available here, so the
 // compute pass bakes gradients at offset = 0; the offset is a uniform shift that
 // does not change the gradient.
-float displNorm(vec3 P, vec3 up) {
-  float e, _r, _ed;
-  computeElevation(P, up, e, _r, _ed);
-  return e;
-}

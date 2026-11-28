@@ -8,6 +8,7 @@
 
 import type { TerrainParams } from '../../../shared/terrain/TerrainParams';
 import type { TerrainMesh } from '../terrain/TerrainMesh';
+import type { PaintController } from '../paint/PaintController';
 
 export interface GUIUpdaters {
   /** Uniform-only change (relief, exaggeration, wireframe…). */
@@ -28,6 +29,8 @@ export interface GUIContext {
   readonly P: TerrainParams;
   readonly terrain: TerrainMesh;
   readonly upd: GUIUpdaters;
+  /** Paint mode: painted maps of the paintable parameters. */
+  readonly paint: PaintController;
   /** Refreshes the "Patch info" readouts; installed by the scale section. */
   refreshScale: () => void;
 }
@@ -40,11 +43,12 @@ function debounce(fn: () => void, ms: number): () => void {
   };
 }
 
-export function createGUIContext(terrain: TerrainMesh): GUIContext {
+export function createGUIContext(terrain: TerrainMesh, paint: PaintController): GUIContext {
   const P = terrain.params;
   const ctx: GUIContext = {
     P,
     terrain,
+    paint,
     refreshScale: () => {},
     upd: {
       display:   () => { terrain.updateUniforms(); P.notify('display'); },

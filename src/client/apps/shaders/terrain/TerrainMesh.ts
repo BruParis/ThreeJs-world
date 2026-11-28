@@ -25,6 +25,12 @@ import {
 export type PatchBiomeSource = (frame: TangentFrame, toRadii: number) => BiomeBoundarySet | null;
 
 /**
+ * Painted parameter maps of the patch (see core/shaders/paintMaps.glsl), or
+ * null when nothing is painted.  Called right before each elevation bake.
+ */
+export type PatchPaintSource = () => readonly [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture] | null;
+
+/**
  * The flat terrain patch of the Shaders tab.
  *
  * The patch is a square of the plane tangent to the planet at the anchor point
@@ -56,6 +62,9 @@ export class TerrainMesh {
   /** Where the biomes are on this patch (null: standard everywhere). */
   biomeSource: PatchBiomeSource | null = null;
 
+  /** Painted parameters of the patch (null: none). */
+  paintSource: PatchPaintSource | null = null;
+
   private readonly baker: TerrainPatchBaker;
   private patch:  BakedPatch | null = null;
   private frame:  TangentFrame | null = null;
@@ -67,6 +76,7 @@ export class TerrainMesh {
   /** Signature of everything that defines the patch grid; a change means a full rebuild. */
   private gridSignature = '';
   private unsubscribe: (() => void) | null = null;
+  private readonly bakeListeners = new Set<() => void>();
 
   constructor(
     private readonly scene: THREE.Scene,
@@ -77,6 +87,15 @@ export class TerrainMesh {
   }
 
   get meshes(): readonly THREE.Mesh[] { return this._meshes; }
+
+  /**
+   * Called after every full elevation bake (not after a region re-bake), once
+   * the CPU copy is up to date.
+   */
+  onElevationBaked(fn: () => void): () => void {
+    this.bakeListeners.add(fn);
+    return () => this.bakeListeners.delete(fn);
+  }
 
   init(): void {
     this.rebuild();
@@ -105,6 +124,7 @@ export class TerrainMesh {
       detail:    DETAIL_TEXTURE_RES,
     });
     this.applyBiomes();
+    this.applyPaint();
     this.baker.bakeAll(this.patch, p);
     this.readElevationToCpu();
 
@@ -115,15 +135,50 @@ export class TerrainMesh {
   /**
    * Re-run the elevation pass (and the tree density pass) with the current
    * parameters.  Rebuilds everything instead when the patch grid itself changed.
+   *
+   * With `region` (patch coordinates, u east / v south in [0, 1]) only the grid
+   * points inside it are re-baked and read back: for local edits (painting)
+   * whose effect does not reach outside the region.
    */
-  recomputeElevation(): void {
+  recomputeElevation(region?: THREE.Box2): void {
     if (!this.patch || this.computeGridSignature() !== this.gridSignature) {
       this.rebuild();
       return;
     }
-    this.baker.bakeElevation(this.patch, this.params);
-    this.readElevationToCpu();
+    this.applyPaint();
+    if (!region || !this.elevationData) {
+      this.baker.bakeElevation(this.patch, this.params);
+      this.readElevationToCpu();
+    } else {
+      const n    = this.patch.resolution.elevation;
+      const m    = n - 1;
+      const pad  = 2;   // grid points: the gradient samples reach one point out
+      const x0   = Math.max(0, Math.floor(region.min.x * m) - pad);
+      const y0   = Math.max(0, Math.floor(region.min.y * m) - pad);
+      const x1   = Math.min(m, Math.ceil(region.max.x * m) + pad);
+      const y1   = Math.min(m, Math.ceil(region.max.y * m) + pad);
+      if (x0 > x1 || y0 > y1) return;
+      const rect = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+      this.baker.bakeElevation(this.patch, this.params, rect);
+      const part = this.baker.readElevation(this.patch, rect);
+      for (let r = 0; r < rect.h; r++) {
+        this.elevationData.set(part.subarray(r * rect.w * 4, (r + 1) * rect.w * 4), ((y0 + r) * n + x0) * 4);
+      }
+    }
     this.syncMaterials();
+  }
+
+  /**
+   * Noise elevation alone (before painting and erosion), [0, 1], on the grid of
+   * elevationData, one float per grid point.  Read back from the GPU on each
+   * call: only when needed.
+   */
+  readNoiseElevation(): Float32Array | null {
+    if (!this.patch) return null;
+    const attr  = this.baker.readAttributes(this.patch);
+    const noise = new Float32Array(attr.length / 4);
+    for (let i = 0; i < noise.length; i++) noise[i] = attr[i * 4 + 3];
+    return noise;
   }
 
   /** Re-reads the biome layout from biomeSource and re-bakes the elevation. */
@@ -176,6 +231,25 @@ export class TerrainMesh {
     return (Math.max(elev, p.seaLevel) - p.seaLevel) * p.verticalScale;
   }
 
+  /**
+   * Baked elevation ([0, 1], before the elevation offset) at patch coordinate
+   * (u, v) ∈ [0, 1]², nearest grid point.  Uses the CPU elevation copy.
+   */
+  elevationAtUV(u: number, v: number): number {
+    if (!this.elevationData) return 0;
+    const w = this.elevationGridWidth;
+    const h = this.elevationGridHeight;
+    const col = Math.max(0, Math.min(w - 1, Math.round(u * (w - 1))));
+    const row = Math.max(0, Math.min(h - 1, Math.round(v * (h - 1))));
+    return this.elevationData[(row * w + col) * 4];
+  }
+
+  /** Height of the displayed terrain (scene units) at patch coordinate (u, v). */
+  heightAtUV(u: number, v: number): number {
+    const p = this.params;
+    return this.sampleTerrainHeight((u - 0.5) * p.patchSize, (v - 0.5) * p.patchSize);
+  }
+
   dispose(): void {
     this.unsubscribe?.();
     this.unsubscribe = null;
@@ -223,11 +297,30 @@ export class TerrainMesh {
     this.baker.setBiomes(this.patch, set);
   }
 
+  private applyPaint(): void {
+    if (!this.patch || !this.frame) return;
+    const textures = this.paintSource?.() ?? null;
+    if (!textures) {
+      this.baker.setPaint(this.patch, null);
+      return;
+    }
+    const p   = this.params;
+    const res = (textures[0].image as { width: number }).width;
+    this.baker.setPaint(this.patch, {
+      textures,
+      frame:     this.frame,
+      sizeRadii: p.patchSize / p.planetRadiusUnits,
+      stepUnits: p.patchSize / Math.max(res - 1, 1),
+    });
+  }
+
   private readElevationToCpu(): void {
     if (!this.patch) return;
     this.elevationData       = this.baker.readElevation(this.patch);
     this.elevationGridWidth  = this.patch.resolution.elevation;
     this.elevationGridHeight = this.patch.resolution.elevation;
+
+    for (const fn of this.bakeListeners) fn();
   }
 
   private syncMaterials(): void {

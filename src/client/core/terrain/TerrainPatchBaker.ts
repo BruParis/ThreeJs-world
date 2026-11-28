@@ -31,7 +31,7 @@ import treeDensityComputeFrag   from '@core/shaders/treeDensityCompute.frag.glsl
 import bumpComputeFrag          from '@core/shaders/bumpCompute.frag.glsl';
 import detailNoiseComputeFrag   from '@core/shaders/detailNoiseCompute.frag.glsl';
 import { TERRAIN_GRASS_HEIGHT } from '@core/shaders/treeGLSL';
-import { PatchDomain, patchNominalSize, tangentFrameFromLatLon } from './PatchDomain';
+import { PatchDomain, patchNominalSize, tangentFrameFromLatLon, type TangentFrame } from './PatchDomain';
 import {
   BIOME_STANDARD,
   BIOME_OCEAN,
@@ -70,6 +70,29 @@ export interface BakedPatch {
   detailTarget: THREE.WebGLRenderTarget | null;
   /** Biome layout of the patch — set with TerrainPatchBaker.setBiomes. */
   biomes: PatchBiomes;
+  /** Painted parameter maps — set with TerrainPatchBaker.setPaint (null: none). */
+  paint: PatchPaintMaps | null;
+}
+
+/**
+ * Rectangle of texels of the elevation-sized targets: x = column, y = row (the
+ * row of the CPU copies returned by readElevation).  Every texel is baked
+ * independently, so baking a rectangle gives the same texels as a full bake.
+ */
+export interface TexelRect { x: number; y: number; w: number; h: number }
+
+/**
+ * Painted parameter maps of a patch (see core/shaders/paintMaps.glsl): four
+ * RGBA float textures holding the painted values of the paintable parameters,
+ * laid over the patch through its tangent frame.
+ */
+export interface PatchPaintMaps {
+  textures:  readonly [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture];
+  frame:     TangentFrame;
+  /** Edge length of the painted square, planet radii (tangent plane). */
+  sizeRadii: number;
+  /** One map texel, terrain units. */
+  stepUnits: number;
 }
 
 export interface PatchBiomes {
@@ -90,8 +113,8 @@ export class TerrainPatchBaker {
   private readonly bumpMaterial:      THREE.ShaderMaterial;
   private readonly detailMaterial:    THREE.ShaderMaterial;
 
-  /** Bound in place of the biome edge texture when a patch has no boundary. */
-  private readonly emptyBiomeTexture: THREE.DataTexture;
+  /** Bound in place of the biome edge / paint textures when a patch has none. */
+  private readonly emptyFloatTexture: THREE.DataTexture;
 
   private permTexture: THREE.DataTexture | null = null;
   private permSeed = NaN;
@@ -160,10 +183,21 @@ export class TerrainPatchBaker {
       uBiomeWarpFreq:         { value: 1 },
       uBiomeElevBase:         { value: new THREE.Vector4() },
       uBiomeElevScale:        { value: new THREE.Vector4(1, 1, 1, 1) },
+      uPaintEnabled:          { value: 0 },
+      uPaintTex0:             { value: null },
+      uPaintTex1:             { value: null },
+      uPaintTex2:             { value: null },
+      uPaintTex3:             { value: null },
+      uPaintCenter:           { value: new THREE.Vector3(0, 1, 0) },
+      uPaintEast:             { value: new THREE.Vector3(1, 0, 0) },
+      uPaintSouth:            { value: new THREE.Vector3(0, 0, 1) },
+      uPaintSize:             { value: 1 },
+      uPaintStep:             { value: 1 },
+      uLoopGuard:             { value: 0 },
     }, { BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN });
 
-    this.emptyBiomeTexture = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
-    this.emptyBiomeTexture.needsUpdate = true;
+    this.emptyFloatTexture = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
+    this.emptyFloatTexture.needsUpdate = true;
 
     this.treeMaterial = make(treeDensityComputeFrag, {
       uElevTex:       { value: null },
@@ -217,7 +251,16 @@ export class TerrainPatchBaker {
       bumpTarget:      this.acquireTarget(resolution.bump, 2, THREE.HalfFloatType),
       detailTarget:    null,
       biomes:          { defaultBiome: BIOME_STANDARD, edgeCount: 0, edgeTexture: null },
+      paint:           null,
     };
+  }
+
+  /**
+   * Sets the painted parameter maps of a patch (null = none).  The textures stay
+   * owned by the caller.  Takes effect at the next elevation bake.
+   */
+  setPaint(patch: BakedPatch, paint: PatchPaintMaps | null): void {
+    patch.paint = paint;
   }
 
   /**
@@ -238,6 +281,7 @@ export class TerrainPatchBaker {
     patch.dirTexture.dispose();
     patch.biomes.edgeTexture?.dispose();
     patch.biomes = { defaultBiome: BIOME_STANDARD, edgeCount: 0, edgeTexture: null };
+    patch.paint  = null;
     this.releaseTarget(patch.elevationTarget);
     this.releaseTarget(patch.treeTarget);
     this.releaseTarget(patch.bumpTarget);
@@ -254,7 +298,7 @@ export class TerrainPatchBaker {
     this.targetPool.clear();
     this.permTexture?.dispose();
     this.permTexture = null;
-    this.emptyBiomeTexture.dispose();
+    this.emptyFloatTexture.dispose();
     this.elevationMaterial.dispose();
     this.treeMaterial.dispose();
     this.bumpMaterial.dispose();
@@ -271,8 +315,11 @@ export class TerrainPatchBaker {
     if (params.detailNoiseEnabled) this.bakeDetail(patch, params);
   }
 
-  /** Elevation pass, followed by the tree density pass that depends on it. */
-  bakeElevation(patch: BakedPatch, params: TerrainParams): void {
+  /**
+   * Elevation pass, followed by the tree density pass that depends on it.
+   * With `rect`, only those texels are re-baked; the rest is kept.
+   */
+  bakeElevation(patch: BakedPatch, params: TerrainParams, rect?: TexelRect): void {
     const u = this.elevationMaterial.uniforms;
     this.setCommonUniforms(u, patch, patch.resolution.elevation, params);
 
@@ -310,7 +357,7 @@ export class TerrainPatchBaker {
     u.uErosionCreaseRounding.value = params.erosionCreaseRounding;
 
     const biomes = patch.biomes;
-    u.uBiomeEdgeTex.value   = biomes.edgeTexture ?? this.emptyBiomeTexture;
+    u.uBiomeEdgeTex.value   = biomes.edgeTexture ?? this.emptyFloatTexture;
     u.uBiomeEdgeCount.value = biomes.edgeTexture ? biomes.edgeCount : 0;
     u.uBiomeDefault.value   = biomes.defaultBiome;
     u.uBiomeHalfWidth.value = 0.5 * params.biomeTransitionKm / WORLD_RADIUS_KM;
@@ -320,12 +367,26 @@ export class TerrainPatchBaker {
     (u.uBiomeElevBase.value  as THREE.Vector4).fromArray(elev.base);
     (u.uBiomeElevScale.value as THREE.Vector4).fromArray(elev.scale);
 
-    this.render(this.elevationMaterial, patch.elevationTarget);
-    this.bakeTreeDensity(patch, params);
+    const paint = patch.paint;
+    u.uPaintEnabled.value = paint ? 1 : 0;
+    u.uPaintTex0.value    = paint?.textures[0] ?? this.emptyFloatTexture;
+    u.uPaintTex1.value    = paint?.textures[1] ?? this.emptyFloatTexture;
+    u.uPaintTex2.value    = paint?.textures[2] ?? this.emptyFloatTexture;
+    u.uPaintTex3.value    = paint?.textures[3] ?? this.emptyFloatTexture;
+    if (paint) {
+      (u.uPaintCenter.value as THREE.Vector3).copy(paint.frame.center);
+      (u.uPaintEast.value   as THREE.Vector3).copy(paint.frame.east);
+      (u.uPaintSouth.value  as THREE.Vector3).copy(paint.frame.south);
+      u.uPaintSize.value = paint.sizeRadii;
+      u.uPaintStep.value = paint.stepUnits;
+    }
+
+    this.render(this.elevationMaterial, patch.elevationTarget, rect);
+    this.bakeTreeDensity(patch, params, rect);
   }
 
   /** Tree density pass.  Cheap: reads the elevation textures, no terrain noise. */
-  bakeTreeDensity(patch: BakedPatch, params: TerrainParams): void {
+  bakeTreeDensity(patch: BakedPatch, params: TerrainParams, rect?: TexelRect): void {
     const u = this.treeMaterial.uniforms;
     this.setCommonUniforms(u, patch, patch.resolution.elevation, params);
 
@@ -342,7 +403,7 @@ export class TerrainPatchBaker {
     u.uTreeNoisePow.value  = params.treeNoisePow;
     u.uTreeDensity.value   = params.treeDensity;
 
-    this.render(this.treeMaterial, patch.treeTarget);
+    this.render(this.treeMaterial, patch.treeTarget, rect);
   }
 
   /** Water wave gradient + tree canopy tilt. */
@@ -368,14 +429,35 @@ export class TerrainPatchBaker {
 
   /**
    * Reads the elevation texture back to the CPU.
-   * Returns RGBA floats, row-major, `resolution.elevation` texels per side:
+   * Returns RGBA floats, row-major, `resolution.elevation` texels per side
+   * (or the texels of `rect`, rect.w per row):
    *   R = raw elevation [0, 1] (before the elevation offset), GBA = surface gradient.
    * This stalls the GPU pipeline — call it sparingly, not every frame.
    */
-  readElevation(patch: BakedPatch): Float32Array {
+  readElevation(patch: BakedPatch, rect?: TexelRect): Float32Array {
+    const n = patch.resolution.elevation;
+    const r = rect ?? { x: 0, y: 0, w: n, h: n };
+    const buffer = new Float32Array(r.w * r.h * 4);
+    this.renderer.readRenderTargetPixels(patch.elevationTarget, r.x, r.y, r.w, r.h, buffer);
+    return buffer;
+  }
+
+  /**
+   * CPU copy of the attribute texture (the elevation pass's second target):
+   * R = ridge map, G = erosion depth (packed), B = ocean biome weight,
+   * A = noise elevation before painting and erosion.  RGBA floats, n × n.
+   */
+  readAttributes(patch: BakedPatch): Float32Array {
     const n = patch.resolution.elevation;
     const buffer = new Float32Array(n * n * 4);
-    this.renderer.readRenderTargetPixels(patch.elevationTarget, 0, 0, n, n, buffer);
+    // readRenderTargetPixels reads the first target only: select the second.
+    const gl = this.renderer.getContext() as WebGL2RenderingContext;
+    const previous = this.renderer.getRenderTarget();
+    this.renderer.setRenderTarget(patch.elevationTarget);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.readPixels(0, 0, n, n, gl.RGBA, gl.FLOAT, buffer);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    this.renderer.setRenderTarget(previous);
     return buffer;
   }
 
@@ -401,15 +483,19 @@ export class TerrainPatchBaker {
     u.uBandTexel.value    = params.bandLimit ? texel : 0;
   }
 
-  private render(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget): void {
+  /** Renders the full-target quad; with `rect`, only those texels (scissor, clear included). */
+  private render(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget, rect?: TexelRect): void {
     const renderer = this.renderer;
     const prevTarget    = renderer.getRenderTarget();
     const prevAutoClear = renderer.autoClear;
 
     this.quad.material = material;
     renderer.autoClear = true;
+    if (rect) target.scissor.set(rect.x, rect.y, rect.w, rect.h);
+    target.scissorTest = !!rect;
     renderer.setRenderTarget(target);
     renderer.render(this.scene, this.camera);
+    target.scissorTest = false;
     renderer.setRenderTarget(prevTarget);
     renderer.autoClear = prevAutoClear;
   }

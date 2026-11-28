@@ -131,11 +131,11 @@ export class TerrainParams {
   displacementSmoothing = 1.0;
 
   // ── Detail noise ────────────────────────────────────────────────────────────
-  detailNoiseEnabled  = false;
+  detailNoiseEnabled  = true;
   detailNoiseStrength = 0.3;
 
   // ── Erosion ─────────────────────────────────────────────────────────────────
-  erosionEnabled        = false;
+  erosionEnabled        = true;
   erosionOctaves        = DEFAULT_EROSION_OCTAVES;
   erosionScale          = DEFAULT_EROSION_SCALE;
   erosionStrength       = DEFAULT_EROSION_STRENGTH;

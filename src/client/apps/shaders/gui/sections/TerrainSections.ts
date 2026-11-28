@@ -1,6 +1,13 @@
 /**
  * Terrain panel sections: the terrain recipe shared with the World tab —
  * real-world scale and location, elevation noise, erosion.
+ *
+ * Elevation and erosion parameters are split in two folders:
+ *   Pattern    — define the noise itself (frequencies, octaves, lacunarities):
+ *                one value for the whole patch.
+ *   Paintable  — act on the noise values (amplitudes, gains, strengths…): the
+ *                slider sets the value everywhere, and the ◆ opens a map where
+ *                the value can be painted per location (see apps/shaders/paint).
  */
 
 import { FolderApi } from 'tweakpane';
@@ -16,6 +23,8 @@ import {
   kmToArcDegrees,
 } from '../../../../shared/world/World';
 import type { GUIContext } from '../GUIContext';
+import { attachPaintIcon } from '../PaintIcon';
+import type { PaintLayerId } from '../../paint/PaintLayers';
 
 // ── Scale & location ──────────────────────────────────────────────────────────
 //
@@ -100,7 +109,7 @@ export function addScaleSection(folder: FolderApi, ctx: GUIContext): void {
 // ── Elevation ─────────────────────────────────────────────────────────────────
 
 export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
-  const { P, upd } = ctx;
+  const { P, upd, paint } = ctx;
 
   const isFractal  = () => P.noiseType === NOISE_TYPE_FRACTAL;
   const isGaussian = () => P.noiseType === NOISE_TYPE_GAUSSIAN;
@@ -120,30 +129,59 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
     // the offset also needs an elevation re-bake (debounced).
     .on('change', ({ value }) => { P.elevationOffset = value; P.notify('trees'); upd.elevation(); });
 
-  const noiseFolder = folder.addFolder({ title: 'Noise', expanded: true });
-  noiseFolder.addBinding(P.noiseParams, 'scale',       { label: 'Scale',       min: 0.5, max: 10.0, step: 0.1  }).on('change', upd.elevation);
-  noiseFolder.addBinding(P.noiseParams, 'octaves',     { label: 'Octaves',     min: 1,   max: 8,    step: 1    }).on('change', upd.elevation);
-  noiseFolder.addBinding(P.noiseParams, 'persistence', { label: 'Persistence', min: 0.1, max: 1.0,  step: 0.05 }).on('change', upd.elevation);
-  noiseFolder.addBinding(P.noiseParams, 'lacunarity',  { label: 'Lacunarity',  min: 1.0, max: 4.0,  step: 0.1  }).on('change', upd.elevation);
+  // Bindings shown for one noise type only.
+  const std: { hidden: boolean }[]     = [];
+  const fractal: { hidden: boolean }[] = [];
+  const gauss: { hidden: boolean }[]   = [];
+  const paintable = (b: { element: HTMLElement }, id: PaintLayerId) => attachPaintIcon(b.element, id, paint);
 
-  const gaussFolder = folder.addFolder({ title: 'Gaussian', expanded: true });
+  // ── Pattern ───────────────────────────────────────────────────────────────
+  const pattern = folder.addFolder({ title: 'Pattern', expanded: true });
+  std.push(
+    pattern.addBinding(P.noiseParams, 'scale',      { label: 'Scale',      min: 0.5, max: 10.0, step: 0.1 }).on('change', upd.elevation),
+    pattern.addBinding(P.noiseParams, 'octaves',    { label: 'Octaves',    min: 1,   max: 8,    step: 1   }).on('change', upd.elevation),
+    pattern.addBinding(P.noiseParams, 'lacunarity', { label: 'Lacunarity', min: 1.0, max: 4.0,  step: 0.1 }).on('change', upd.elevation),
+  );
+  fractal.push(
+    pattern.addBinding(P.fractalNoiseParams, 'freq',       { label: 'Frequency',  min: 0.1, max: 10.0, step: 0.1 }).on('change', upd.elevation),
+    pattern.addBinding(P.fractalNoiseParams, 'octaves',    { label: 'Octaves',    min: 1,   max: 8,    step: 1   }).on('change', upd.elevation),
+    pattern.addBinding(P.fractalNoiseParams, 'lacunarity', { label: 'Lacunarity', min: 1.0, max: 4.0,  step: 0.1 }).on('change', upd.elevation),
+  );
   const gaussParams = { sigma: P.gaussianParams.sigma, amplitude: P.gaussianParams.amplitude };
-  gaussFolder.addBinding(gaussParams, 'sigma',     { label: 'Sigma',     min: 0.05, max: 2.0, step: 0.01 })
-    .on('change', ({ value }) => { P.gaussianParams.sigma = value; upd.elevation(); });
-  gaussFolder.addBinding(gaussParams, 'amplitude', { label: 'Amplitude', min: 0.0,  max: 1.0, step: 0.01 })
-    .on('change', ({ value }) => { P.gaussianParams.amplitude = value; upd.elevation(); });
+  gauss.push(
+    pattern.addBinding(gaussParams, 'sigma', { label: 'Sigma', min: 0.05, max: 2.0, step: 0.01 })
+      .on('change', ({ value }) => { P.gaussianParams.sigma = value; upd.elevation(); }),
+  );
 
-  const fractalFolder = folder.addFolder({ title: 'FractalNoise', expanded: true });
-  fractalFolder.addBinding(P.fractalNoiseParams, 'freq',       { label: 'Frequency',  min: 0.1,   max: 10.0, step: 0.1  }).on('change', upd.elevation);
-  fractalFolder.addBinding(P.fractalNoiseParams, 'octaves',    { label: 'Octaves',    min: 1,     max: 8,    step: 1    }).on('change', upd.elevation);
-  fractalFolder.addBinding(P.fractalNoiseParams, 'lacunarity', { label: 'Lacunarity', min: 1.0,   max: 4.0,  step: 0.1  }).on('change', upd.elevation);
-  fractalFolder.addBinding(P.fractalNoiseParams, 'gain',       { label: 'Gain',       min: 0.01,  max: 1.0,  step: 0.01 }).on('change', upd.elevation);
-  fractalFolder.addBinding(P.fractalNoiseParams, 'amp',        { label: 'Amp',        min: 0.001, max: 0.6,  step: 0.01 }).on('change', upd.elevation);
+  // ── Paintable ─────────────────────────────────────────────────────────────
+  const paintFolder = folder.addFolder({ title: 'Paintable', expanded: true });
+  // The base elevation has no slider: its unpainted value is the noise itself.
+  const baseElevation = paintFolder.addButton({ title: 'Paint the elevation', label: 'Base elevation' })
+    .on('click', () => paint.focus('baseElevation'));
+  paintable(baseElevation, 'baseElevation');
+
+  const persistence = paintFolder.addBinding(P.noiseParams, 'persistence', { label: 'Persistence', min: 0.1, max: 1.0, step: 0.05 })
+    .on('change', upd.elevation);
+  paintable(persistence, 'noisePersistence');
+  std.push(persistence);
+
+  const gain = paintFolder.addBinding(P.fractalNoiseParams, 'gain', { label: 'Gain', min: 0.01, max: 1.0, step: 0.01 })
+    .on('change', upd.elevation);
+  const amp = paintFolder.addBinding(P.fractalNoiseParams, 'amp', { label: 'Amp', min: 0.001, max: 0.6, step: 0.01 })
+    .on('change', upd.elevation);
+  paintable(gain, 'fractalGain');
+  paintable(amp, 'fractalAmp');
+  fractal.push(gain, amp);
+
+  const gaussAmp = paintFolder.addBinding(gaussParams, 'amplitude', { label: 'Amplitude', min: 0.0, max: 1.0, step: 0.01 })
+    .on('change', ({ value }) => { P.gaussianParams.amplitude = value; upd.elevation(); });
+  paintable(gaussAmp, 'gaussAmplitude');
+  gauss.push(gaussAmp);
 
   const updateVisibility = () => {
-    noiseFolder.hidden   = !isStdNoise();
-    gaussFolder.hidden   = !isGaussian();
-    fractalFolder.hidden = !isFractal();
+    for (const b of std)     b.hidden = !isStdNoise();
+    for (const b of fractal) b.hidden = !isFractal();
+    for (const b of gauss)   b.hidden = !isGaussian();
   };
   updateVisibility();
 
@@ -158,7 +196,7 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
 // ── Erosion ───────────────────────────────────────────────────────────────────
 
 export function addErosionSection(folder: FolderApi, ctx: GUIContext): void {
-  const { P, upd } = ctx;
+  const { P, upd, paint } = ctx;
 
   const e = {
     enabled:        P.erosionEnabled,
@@ -175,30 +213,37 @@ export function addErosionSection(folder: FolderApi, ctx: GUIContext): void {
     creaseRounding: P.erosionCreaseRounding,
   };
 
-  folder.addBinding(e, 'enabled',     { label: 'Enabled' })
+  folder.addBinding(e, 'enabled', { label: 'Enabled' })
     .on('change', ({ value }) => { P.erosionEnabled = value; upd.elevation(); });
-  folder.addBinding(e, 'scale',       { label: 'Scale',        min: 0.02, max: 0.5, step: 0.01 })
-    .on('change', ({ value }) => { P.erosionScale = value; upd.elevation(); });
-  folder.addBinding(e, 'strength',    { label: 'Strength',     min: 0.0,  max: 0.5, step: 0.01 })
-    .on('change', ({ value }) => { P.erosionStrength = value; upd.elevation(); });
-  folder.addBinding(e, 'gullyWeight', { label: 'Gully Weight', min: 0.0,  max: 1.0, step: 0.01 })
-    .on('change', ({ value }) => { P.erosionGullyWeight = value; upd.elevation(); });
-  folder.addBinding(e, 'detail',      { label: 'Detail',       min: 0.3,  max: 3.0, step: 0.05 })
-    .on('change', ({ value }) => { P.erosionDetail = value; upd.elevation(); });
-  folder.addBinding(e, 'octaves',     { label: 'Octaves',      min: 1,    max: 8,   step: 1    })
-    .on('change', ({ value }) => { P.erosionOctaves = value; upd.elevation(); });
-  folder.addBinding(e, 'lacunarity',  { label: 'Lacunarity',   min: 1.0,  max: 4.0, step: 0.1  })
-    .on('change', ({ value }) => { P.erosionLacunarity = value; upd.elevation(); });
-  folder.addBinding(e, 'gain',        { label: 'Gain',         min: 0.1,  max: 1.0, step: 0.05 })
-    .on('change', ({ value }) => { P.erosionGain = value; upd.elevation(); });
 
-  const adv = folder.addFolder({ title: 'Advanced', expanded: false });
-  adv.addBinding(e, 'cellScale',      { label: 'Cell Scale',      min: 0.2, max: 2.0, step: 0.05 })
+  // ── Pattern ───────────────────────────────────────────────────────────────
+  const pattern = folder.addFolder({ title: 'Pattern', expanded: true });
+  pattern.addBinding(e, 'scale',      { label: 'Scale',      min: 0.02, max: 0.5, step: 0.01 })
+    .on('change', ({ value }) => { P.erosionScale = value; upd.elevation(); });
+  pattern.addBinding(e, 'octaves',    { label: 'Octaves',    min: 1,    max: 8,   step: 1    })
+    .on('change', ({ value }) => { P.erosionOctaves = value; upd.elevation(); });
+  pattern.addBinding(e, 'lacunarity', { label: 'Lacunarity', min: 1.0,  max: 4.0, step: 0.1  })
+    .on('change', ({ value }) => { P.erosionLacunarity = value; upd.elevation(); });
+  pattern.addBinding(e, 'cellScale',  { label: 'Cell Scale', min: 0.2,  max: 2.0, step: 0.05 })
     .on('change', ({ value }) => { P.erosionCellScale = value; upd.elevation(); });
-  adv.addBinding(e, 'normalization',  { label: 'Normalization',   min: 0.0, max: 1.0, step: 0.05 })
-    .on('change', ({ value }) => { P.erosionNormalization = value; upd.elevation(); });
-  adv.addBinding(e, 'ridgeRounding',  { label: 'Ridge Rounding',  min: 0.0, max: 1.0, step: 0.05 })
-    .on('change', ({ value }) => { P.erosionRidgeRounding = value; upd.elevation(); });
-  adv.addBinding(e, 'creaseRounding', { label: 'Crease Rounding', min: 0.0, max: 1.0, step: 0.05 })
-    .on('change', ({ value }) => { P.erosionCreaseRounding = value; upd.elevation(); });
+
+  // ── Paintable ─────────────────────────────────────────────────────────────
+  const paintFolder = folder.addFolder({ title: 'Paintable', expanded: true });
+  const add = (
+    f: FolderApi, key: keyof typeof e, id: PaintLayerId, label: string,
+    min: number, max: number, step: number, set: (v: number) => void,
+  ) => {
+    const b = f.addBinding(e, key, { label, min, max, step })
+      .on('change', ({ value }) => { set(value as number); upd.elevation(); });
+    attachPaintIcon(b.element, id, paint);
+  };
+  add(paintFolder, 'strength',    'erosionStrength',    'Strength',     0.0, 0.5, 0.01, (v) => { P.erosionStrength = v; });
+  add(paintFolder, 'gullyWeight', 'erosionGullyWeight', 'Gully Weight', 0.0, 1.0, 0.01, (v) => { P.erosionGullyWeight = v; });
+  add(paintFolder, 'detail',      'erosionDetail',      'Detail',       0.3, 3.0, 0.05, (v) => { P.erosionDetail = v; });
+  add(paintFolder, 'gain',        'erosionGain',        'Gain',         0.1, 1.0, 0.05, (v) => { P.erosionGain = v; });
+
+  const adv = paintFolder.addFolder({ title: 'Advanced', expanded: false });
+  add(adv, 'normalization',  'erosionNormalization',  'Normalization',   0.0, 1.0, 0.05, (v) => { P.erosionNormalization = v; });
+  add(adv, 'ridgeRounding',  'erosionRidgeRounding',  'Ridge Rounding',  0.0, 1.0, 0.05, (v) => { P.erosionRidgeRounding = v; });
+  add(adv, 'creaseRounding', 'erosionCreaseRounding', 'Crease Rounding', 0.0, 1.0, 0.05, (v) => { P.erosionCreaseRounding = v; });
 }

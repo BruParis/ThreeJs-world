@@ -21,6 +21,8 @@ export interface BiomeGUIContext {
   layout:  BiomeLayout;
   editor:  BiomeEditor;
   overlay: BiomeLayoutOverlay;
+  /** Called when biome editing starts (other mouse editors turn off). */
+  onStartEditing?: () => void;
 }
 
 const css = (c: [number, number, number]) =>
@@ -56,6 +58,7 @@ export function addBiomesSection(pane: Pane, ctx: GUIContext, biomes: BiomeGUICo
   });
 
   const setEditing = (on: boolean) => {
+    if (on) biomes.onStartEditing?.();
     editor.setEnabled(on);
     editButton.title = on ? '● Editing biomes (click to stop)' : 'Edit biomes (click to start)';
     helpFolder.hidden = !on;

@@ -18,6 +18,10 @@ import { buildShaderDemoGUI, ShaderDemoGUIHandle } from './gui/ShaderDemoGUI';
 import { BiomeLayout } from './biomes/BiomeLayout';
 import { BiomeLayoutOverlay } from './biomes/BiomeLayoutOverlay';
 import { BiomeEditor } from './biomes/BiomeEditor';
+import { PaintController } from './paint/PaintController';
+
+/** Speed of the paint-mode camera glide between drawer, workbench and terrain, 1/s. */
+const PAINT_CAMERA_GLIDE = 6;
 
 export class ShaderDemoApplication implements TabApplication {
   private renderer:    THREE.WebGLRenderer | null = null;
@@ -35,6 +39,11 @@ export class ShaderDemoApplication implements TabApplication {
   private readonly biomeLayout = new BiomeLayout();
   private biomeOverlay: BiomeLayoutOverlay | null = null;
   private biomeEditor:  BiomeEditor | null = null;
+
+  // Painted maps of the paintable parameters (Paint panel).
+  private paint: PaintController | null = null;
+  /** Camera shift applied while painting, to frame the workbench and the patch. */
+  private paintCameraShift = new THREE.Vector3();
   private readonly unsubscribers: (() => void)[] = [];
 
   private readonly clock = new THREE.Clock();
@@ -63,6 +72,7 @@ export class ShaderDemoApplication implements TabApplication {
 
   public deactivate(): void {
     if (this.flyCam?.isEnabled()) this.flyCam.disable();
+    this.paint?.setEnabled(false);
     if (this.renderer) this.renderer.domElement.style.display = 'none';
     this.gui?.hide();
     window.removeEventListener('resize', this.boundOnResize);
@@ -76,6 +86,8 @@ export class ShaderDemoApplication implements TabApplication {
     if (!this.terrainReady || !this.terrain) return;
 
     const dt = this.clock.getDelta();
+    this.paint?.update(dt);
+    this.framePaint(dt);
 
     let renderCam: THREE.PerspectiveCamera;
     if (this.flyCam?.isEnabled()) {
@@ -98,6 +110,8 @@ export class ShaderDemoApplication implements TabApplication {
     this.unsubscribers.length = 0;
     this.biomeEditor?.dispose();
     this.biomeEditor = null;
+    this.paint?.dispose();
+    this.paint = null;
     this.biomeOverlay?.dispose();
     this.biomeOverlay = null;
     this.flyCam?.dispose();
@@ -183,6 +197,19 @@ export class ShaderDemoApplication implements TabApplication {
     const layout = this.biomeLayout;
     terrain.biomeSource = (frame, toRadii) =>
       layout.toBoundarySet(frame, toRadii, 4 * Math.max(terrain.params.patchSize, 1));
+
+    const lockCamera = (locked: boolean) => {
+      if (this.controls && !this.flyCam?.isEnabled()) this.controls.enabled = !locked;
+    };
+    const getCamera = () => (this.flyCam?.isEnabled() ? this.flyCam.camera : this.orbitCamera!);
+
+    // Paint mode — installs the terrain's paint source, so before terrain.init().
+    this.paint = new PaintController(
+      this.scene!, this.renderer!.domElement, terrain, getCamera, lockCamera,
+      () => this.flyCam?.isEnabled() ?? false,   // no painting in fly camera
+    );
+    const paint = this.paint;
+
     terrain.init();
 
     this.biomeOverlay = new BiomeLayoutOverlay(this.scene!, layout);
@@ -191,7 +218,7 @@ export class ShaderDemoApplication implements TabApplication {
       this.renderer!.domElement,
       () => (this.flyCam?.isEnabled() ? this.flyCam.camera : this.orbitCamera!),
       () => terrain.params.patchSize,
-      (locked) => { if (this.controls && !this.flyCam?.isEnabled()) this.controls.enabled = !locked; },
+      lockCamera,
       layout,
     );
     this.unsubscribers.push(
@@ -212,6 +239,7 @@ export class ShaderDemoApplication implements TabApplication {
       this.sunLight!,
       this.ambientLight!,
       { layout, editor: this.biomeEditor, overlay: this.biomeOverlay },
+      paint,
     );
     if (this.active) this.gui!.show();
 
@@ -219,6 +247,24 @@ export class ShaderDemoApplication implements TabApplication {
   }
 
   // ── Helpers ─────────────────────────────────────────────────────────────────
+
+  /**
+   * Paint mode: glides the orbit camera sideways (camera and target together)
+   * so the view is centred on the drawer, the workbench or the terrain
+   * (PaintController.view).  Paint off: glides back.  The shift is relative,
+   * so the user's own orbit / pan / zoom are kept.
+   */
+  private framePaint(dt: number): void {
+    if (!this.paint || !this.controls || !this.orbitCamera || this.flyCam?.isEnabled()) return;
+    const goal  = this.paint.enabled ? this.paint.viewCenterX() : 0;
+    const shift = this.paintCameraShift;
+    const d     = goal - shift.x;
+    if (Math.abs(d) < 1e-6) return;
+    const step  = Math.abs(d) < 1e-3 ? d : d * Math.min(1, dt * PAINT_CAMERA_GLIDE);
+    shift.x += step;
+    this.orbitCamera.position.x += step;
+    this.controls.target.x      += step;
+  }
 
   private getContentArea(): HTMLElement {
     return document.getElementById('content-area') || document.body;
