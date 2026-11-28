@@ -70,7 +70,7 @@ export interface GaussianParams {
   amplitude: number;  // [0.0, 1.0] peak value
 }
 
-/** Noise type ids — must match the uNoiseType branches in terrainNoiseGLSL. */
+/** Noise type ids — must match the uNoiseType branches in terrainNoise.glsl. */
 export const NOISE_TYPE_SIMPLEX  = 0;
 export const NOISE_TYPE_PERLIN   = 1;
 export const NOISE_TYPE_GAUSSIAN = 3;

@@ -25,14 +25,18 @@
 
 import * as THREE from 'three';
 import { PerlinNoise3D } from '@core/noise/PerlinNoise';
-import { patchBakeVert } from '@core/shaders/patchBakeGLSL';
-import { elevationComputeGLSL } from '@core/shaders/elevationComputeGLSL';
-import { treeDensityComputeGLSL } from '@core/shaders/treeDensityComputeGLSL';
-import { bumpComputeGLSL } from '@core/shaders/bumpComputeGLSL';
-import { detailNoiseComputeGLSL } from '@core/shaders/detailNoiseGLSL';
+import patchBakeVert            from '@core/shaders/patchBake.vert.glsl';
+import elevationComputeFrag     from '@core/shaders/elevationCompute.frag.glsl';
+import treeDensityComputeFrag   from '@core/shaders/treeDensityCompute.frag.glsl';
+import bumpComputeFrag          from '@core/shaders/bumpCompute.frag.glsl';
+import detailNoiseComputeFrag   from '@core/shaders/detailNoiseCompute.frag.glsl';
+import { TERRAIN_GRASS_HEIGHT } from '@core/shaders/treeGLSL';
 import { PatchDomain, patchNominalSize, tangentFrameFromLatLon } from './PatchDomain';
 import {
   BIOME_STANDARD,
+  BIOME_OCEAN,
+  BIOME_MAX,
+  BIOME_EDGES_PER_ROW,
   createBiomeEdgeTexture,
   biomeEdgeCount,
   type BiomeBoundarySet,
@@ -106,9 +110,14 @@ export class TerrainPatchBaker {
       uBandTexel:    { value: 0 },
     });
 
-    const make = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
+    const make = (
+      fragmentShader: string,
+      uniforms: Record<string, THREE.IUniform>,
+      defines: Record<string, string | number> = {},
+    ) =>
       new THREE.ShaderMaterial({
         glslVersion: THREE.GLSL3,
+        defines,
         uniforms: { ...common(), ...uniforms },
         vertexShader:   patchBakeVert,
         fragmentShader,
@@ -116,7 +125,7 @@ export class TerrainPatchBaker {
         depthWrite: false,
       });
 
-    this.elevationMaterial = make(elevationComputeGLSL, {
+    this.elevationMaterial = make(elevationComputeFrag, {
       uPermTex:               { value: null },
       uNoiseType:             { value: 0 },
       uNoiseScale:            { value: 1 },
@@ -151,12 +160,12 @@ export class TerrainPatchBaker {
       uBiomeWarpFreq:         { value: 1 },
       uBiomeElevBase:         { value: new THREE.Vector4() },
       uBiomeElevScale:        { value: new THREE.Vector4(1, 1, 1, 1) },
-    });
+    }, { BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN });
 
     this.emptyBiomeTexture = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
     this.emptyBiomeTexture.needsUpdate = true;
 
-    this.treeMaterial = make(treeDensityComputeGLSL, {
+    this.treeMaterial = make(treeDensityComputeFrag, {
       uElevTex:       { value: null },
       uAttrTex:       { value: null },
       uElevOffset:    { value: 0 },
@@ -169,14 +178,14 @@ export class TerrainPatchBaker {
       uTreeNoiseFreq: { value: 1 },
       uTreeNoisePow:  { value: 1 },
       uTreeDensity:   { value: 1 },
-    });
+    }, { GRASS_HEIGHT: TERRAIN_GRASS_HEIGHT.toFixed(2) });
 
-    this.bumpMaterial = make(bumpComputeGLSL, {
+    this.bumpMaterial = make(bumpComputeFrag, {
       uWaterNormalFreq: { value: 1 },
       uTreeBumpFreq:    { value: 1 },
     });
 
-    this.detailMaterial = make(detailNoiseComputeGLSL, {});
+    this.detailMaterial = make(detailNoiseComputeFrag, {});
 
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.elevationMaterial);
     this.quad.frustumCulled = false;

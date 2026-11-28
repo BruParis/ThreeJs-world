@@ -1,25 +1,22 @@
-/**
- * Terrain elevation layer — coordinates the noise-to-elevation pipeline.
- *
- * Steps:
- *   1. Range normalisation: raw noise [-1, 1] → elevation [0, 1]
- *   2. Optional hydraulic erosion (applyErosion3 from erosion3GLSL)
- *
- * Exposes:
- *   void applyTerrain(p, up, rawNoise, rawSlope, fadeTarget, erosion params…,
- *                     texelSize, out outElev, out outRidge, out outErosionDepth)
- *
- * The position p is 3D (a point on the planet, in terrain units) and rawSlope is
- * the surface gradient of rawNoise at p (a vec3 tangent to the surface).
- *
- * Note: TerrainSample is NOT used as a function parameter type — many WebGL2
- * drivers reject struct types in `in`/`out`/`inout` parameter positions.
- * Callers assemble the struct from the out values after the call.
- *
- * Requires in scope:
- *   applyErosion3() — from erosion3GLSL
- */
-export const terrainGLSL = /* glsl */`
+// Terrain elevation layer — coordinates the noise-to-elevation pipeline.
+//
+// Steps:
+//   1. Range normalisation: raw noise [-1, 1] → elevation [0, 1]
+//   2. Optional hydraulic erosion (applyErosion3 from erosion3.glsl)
+//
+// Exposes:
+//   void applyTerrain(p, up, rawNoise, rawSlope, fadeTarget, erosion params…,
+//                     texelSize, out outElev, out outRidge, out outErosionDepth)
+//
+// The position p is 3D (a point on the planet, in terrain units) and rawSlope is
+// the surface gradient of rawNoise at p (a vec3 tangent to the surface).
+//
+// Note: TerrainSample is NOT used as a function parameter type — many WebGL2
+// drivers reject struct types in `in`/`out`/`inout` parameter positions.
+// Callers assemble the struct from the out values after the call.
+//
+// Requires in scope:
+//   applyErosion3() — from erosion3.glsl
 
 void applyTerrain(
   vec3  p,
@@ -67,5 +64,3 @@ void applyTerrain(
 
   outElev = elev;
 }
-
-`;

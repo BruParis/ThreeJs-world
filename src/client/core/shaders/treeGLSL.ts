@@ -1,29 +1,9 @@
 /**
- * Tree coverage — reusable GLSL fragment.
+ * Tree coverage — TypeScript side: defaults and uniform helpers.
  *
- * Exposes:
- *   float ComputeTreeMap(float elevation, float ridgeMap, float normalY,
- *                        vec3 P, bool isWater, bool isGrass, float noiseFade)
- *
- * Returns an unclamped tree density value.  Positive = tree-covered, negative =
- * bare ground.  Callers must clamp before use (threshold for isTree is 0.36).
- *
- * Parameters:
- *   elevation – normalised elevation [0, 1]
- *   ridgeMap  – erosion ridge signal [-1, 1]; negative values indicate gullies
- *   normalY   – cosine between the surface normal and "up" (flat = 1, cliff = 0)
- *   P         – 3D position in terrain units (used for high-frequency tree noise)
- *   isWater   – pre-classified water flag; returns 0 immediately if true
- *   isGrass   – preliminary grass-zone flag (elevation + slope, without !isTree)
- *   noiseFade – 1 = full tree noise, 0 = noise replaced by its mean; lower it when
- *               the noise is finer than the sampling footprint (distant terrain)
- *
- * Requirements before including this snippet:
- *   GRASS_HEIGHT  must be defined (upper elevation limit for trees)
- *   uSeaLevel     uniform must be in scope (declared in the fragment shader)
+ * The GLSL (ComputeTreeMap) is in tree.glsl.
  */
 
-import treeGLSLSource from './tree.glsl';
 import * as THREE from 'three';
 
 export const TERRAIN_GRASS_HEIGHT = 0.465;
@@ -37,11 +17,6 @@ export const DEFAULT_TREE_NOISE_POW  = 2.0;
 export const DEFAULT_TREE_DENSITY      = 1.5;
 export const DEFAULT_TREE_BUMP_STRENGTH = 0.4;
 export const DEFAULT_TREE_BUMP_FREQ     = 80.0;
-
-/** GLSL source: tree.glsl (flattened). */
-export const treeGLSL = treeGLSLSource;
-
-
 
 // ── Uniform helpers ───────────────────────────────────────────────────────────
 

@@ -3,7 +3,7 @@
  *
  * This 256-entry array is the single source of truth shared by:
  *   - PerlinNoise3D (no-seed constructor) on the CPU
- *   - perlinGLSL.ts which embeds it into the GLSL shader snippet at build time
+ *   - perlin.glsl, which reads it from the uPermTex texture
  *
  * A no-seed PerlinNoise3D and the GLSL perlinNoise() function therefore
  * produce bit-for-bit identical results for the same input coordinates.

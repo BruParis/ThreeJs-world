@@ -1,39 +1,31 @@
-/**
- * Tree density compute shader (GLSL ES 3.0 fragment).
- *
- * Dynamic pass — runs when elevation offset or tree parameters change.
- * Reads the baked elevation and attribute textures (from the static elevation
- * pass), applies uElevOffset, and calls ComputeTreeMap per texel.
- *
- * Input textures (same size as the texture being baked):
- *   uElevTex  — R=rawElev, GBA=surface gradient
- *   uAttrTex  — R=ridgeMap
- *
- * Output:
- *   R = treeDensity [0,1]
- *
- * Used as the fragment shader of a GLSL3 THREE.ShaderMaterial (TerrainPatchBaker).
- */
+// Tree density compute shader (GLSL ES 3.0 fragment).
+//
+// Dynamic pass — runs when elevation offset or tree parameters change.
+// Reads the baked elevation and attribute textures (from the static elevation
+// pass), applies uElevOffset, and calls ComputeTreeMap per texel.
+//
+// Input textures (same size as the texture being baked):
+//   uElevTex  — R=rawElev, GBA=surface gradient
+//   uAttrTex  — R=ridgeMap
+//
+// Output:
+//   R = treeDensity [0,1]
+//
+// Used as the fragment shader of a GLSL3 THREE.ShaderMaterial (TerrainPatchBaker).
+//
+// Defines (TerrainPatchBaker): GRASS_HEIGHT.
 
-import { shaderUtilsGLSL }               from '@core/shaders/shaderUtilsGLSL';
-import { patchBakeGLSL }                 from '@core/shaders/patchBakeGLSL';
-import { treeGLSL, TERRAIN_GRASS_HEIGHT } from '@core/shaders/treeGLSL';
-
-export const treeDensityComputeGLSL = /* glsl */`
-
-${patchBakeGLSL}
+#include "patchBake.glsl"
 
 uniform sampler2D uElevTex;
 uniform sampler2D uAttrTex;
 uniform float uElevOffset;
 uniform float uSeaLevel;
 
-#define GRASS_HEIGHT ${TERRAIN_GRASS_HEIGHT.toFixed(2)}
-
 layout(location = 0) out vec4 fragColor;  // R = treeDensity
 
-${shaderUtilsGLSL}
-${treeGLSL}
+#include "shaderUtils.glsl"
+#include "tree.glsl"
 
 void main() {
   // Baked elevation data at this texel.
@@ -63,4 +55,3 @@ void main() {
 
   fragColor = vec4(density, 0.0, 0.0, 1.0);
 }
-`;

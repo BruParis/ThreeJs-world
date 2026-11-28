@@ -1,40 +1,27 @@
-/**
- * Elevation compute shader body — GPU bake pass (GLSL ES 3.0 fragment).
- *
- * Static pass: elevation data only — no classification, no tree density.
- *
- * Each texel is evaluated at a 3D position on the planet (see patchBakeGLSL),
- * so the result does not depend on the shape of the patch grid.
- *
- * MRT output:
- *   location 0 — elevation texture
- *     R = rawElev [0,1]   GBA = surface gradient (3D tangent vector, per terrain unit)
- *   location 1 — attribute texture
- *     R = ridgeMap [-1,1]  G = erosionDepth packed (×0.5+0.5)
- *     B = weight of the ocean biome [0,1]  A = unused
- *
- * Biomes (see biomeGLSL): the noise elevation is blended with the per-biome
- * parameters, using weights derived from the biome boundaries of the patch.
- * The gradient is taken on the blended elevation, so transitions shade correctly.
- *
- * Used as the fragment shader of a GLSL3 THREE.ShaderMaterial (TerrainPatchBaker).
- */
+// Elevation compute shader body — GPU bake pass (GLSL ES 3.0 fragment).
+//
+// Static pass: elevation data only — no classification, no tree density.
+//
+// Each texel is evaluated at a 3D position on the planet (see patchBake.glsl),
+// so the result does not depend on the shape of the patch grid.
+//
+// MRT output:
+//   location 0 — elevation texture
+//     R = rawElev [0,1]   GBA = surface gradient (3D tangent vector, per terrain unit)
+//   location 1 — attribute texture
+//     R = ridgeMap [-1,1]  G = erosionDepth packed (×0.5+0.5)
+//     B = weight of the ocean biome [0,1]  A = unused
+//
+// Biomes (see biome.glsl): the noise elevation is blended with the per-biome
+// parameters, using weights derived from the biome boundaries of the patch.
+// The gradient is taken on the blended elevation, so transitions shade correctly.
+//
+// Used as the fragment shader of a GLSL3 THREE.ShaderMaterial (TerrainPatchBaker).
+//
+// Defines (TerrainPatchBaker): BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN.
 
-import { terrainSampleGLSL }  from '@core/shaders/terrainSampleGLSL';
-import { patchBakeGLSL }      from '@core/shaders/patchBakeGLSL';
-import { simplexNoiseGLSL }   from '@core/noise/simplexGLSL';
-import { perlinNoiseGLSL }    from '@core/noise/perlinGLSL';
-import { fractalNoise3GLSL }  from '@core/noise/fractalNoise3GLSL';
-import { erosion3GLSL }       from '@core/shaders/erosion3GLSL';
-import { terrainGLSL }        from '@core/shaders/terrainGLSL';
-import { terrainNoiseGLSL }   from '@core/shaders/terrainNoiseGLSL';
-import { biomeGLSL }          from '@core/shaders/biomeGLSL';
-import { BIOME_OCEAN }        from '@core/terrain/BiomeBoundaries';
-
-export const elevationComputeGLSL = /* glsl */`
-
-${terrainSampleGLSL}
-${patchBakeGLSL}
+#include "terrainSample.glsl"
+#include "patchBake.glsl"
 
 uniform int   uNoiseType;
 uniform float uNoiseScale;
@@ -65,13 +52,13 @@ uniform float uErosionCreaseRounding;
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 fragAttr;
 
-${simplexNoiseGLSL}
-${perlinNoiseGLSL}
-${fractalNoise3GLSL}
-${erosion3GLSL}
-${terrainGLSL}
-${terrainNoiseGLSL}
-${biomeGLSL}
+#include "../noise/simplex.glsl"
+#include "../noise/perlin.glsl"
+#include "../noise/fractalNoise3.glsl"
+#include "erosion3.glsl"
+#include "terrain.glsl"
+#include "terrainNoise.glsl"
+#include "biome.glsl"
 
 // Final (biome-blended) elevation at P.  up is the surface direction at the texel.
 float bakedElevation(vec3 P, vec3 up) {
@@ -101,6 +88,5 @@ void main() {
   vec3 grad = (t1 * (dR - dL) + t2 * (dU - dD)) / (2.0 * h);
 
   fragColor = packElevationChannel(rawElev, grad);
-  fragAttr  = vec4(ridge * relief, erosionDepth * relief * 0.5 + 0.5, biome[${BIOME_OCEAN}], 0.0);
+  fragAttr  = vec4(ridge * relief, erosionDepth * relief * 0.5 + 0.5, biome[BIOME_OCEAN], 0.0);
 }
-`;

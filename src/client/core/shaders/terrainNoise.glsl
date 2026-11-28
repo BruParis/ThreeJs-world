@@ -1,44 +1,40 @@
-/**
- * Terrain noise routing — 3D position → elevation + ridgeMap.
- *
- * Every function takes a 3D position P in terrain units (a point on the planet)
- * and the unit vector `up` normal to the undisplaced surface at P.  Sampling the
- * noise in 3D makes the terrain continuous over the whole sphere and independent
- * of the patch grid it is baked on.
- *
- * Exposes:
- *   float baseNoise(vec3 P)
- *     Raw noise in [-1, 1] for the active noise type.
- *
- *   void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope,
- *                          out float rawN, out vec3 slope)
- *     Raw noise plus its surface gradient (tangent vec3, per terrain unit).
- *
- *   void computeElevation(vec3 P, vec3 up,
- *                         out float outElev, out float outRidge, out float outErosionDepth)
- *     Full pipeline: baseNoise → applyTerrain (with optional erosion).
- *
- *   float displNorm(vec3 P, vec3 up)
- *     Elevation only — used for finite-difference gradient baking.
- *
- * Note: TerrainSample is NOT used as a function parameter type — many WebGL2
- * drivers reject struct types in parameter positions.
- *
- * Requires in scope:
- *   terrainTangentBasis            — from terrainSampleGLSL
- *   snoise, perlinNoise            — from simplexGLSL, perlinGLSL
- *   FractalNoise3, terrainBandWeight — from fractalNoise3GLSL
- *   applyTerrain                   — from terrainGLSL
- *
- * Uniforms referenced (declared in the compute pass before this include):
- *   uNoiseType, uNoiseScale, uNoiseOctaves, uNoisePersistence, uNoiseLacunarity
- *   uGaussCenter, uGaussSigma, uGaussAmplitude
- *   uFractalAmp, uFractalFreq, uFractalOctaves, uFractalLacunarity, uFractalGain
- *   uErosionEnabled + all uErosion* params
- *   uBandTexel   — grid spacing used to fade unresolved octaves (0 = no fading)
- */
-
-export const terrainNoiseGLSL = /* glsl */`
+// Terrain noise routing — 3D position → elevation + ridgeMap.
+//
+// Every function takes a 3D position P in terrain units (a point on the planet)
+// and the unit vector `up` normal to the undisplaced surface at P.  Sampling the
+// noise in 3D makes the terrain continuous over the whole sphere and independent
+// of the patch grid it is baked on.
+//
+// Exposes:
+//   float baseNoise(vec3 P)
+//     Raw noise in [-1, 1] for the active noise type.
+//
+//   void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope,
+//                          out float rawN, out vec3 slope)
+//     Raw noise plus its surface gradient (tangent vec3, per terrain unit).
+//
+//   void computeElevation(vec3 P, vec3 up,
+//                         out float outElev, out float outRidge, out float outErosionDepth)
+//     Full pipeline: baseNoise → applyTerrain (with optional erosion).
+//
+//   float displNorm(vec3 P, vec3 up)
+//     Elevation only — used for finite-difference gradient baking.
+//
+// Note: TerrainSample is NOT used as a function parameter type — many WebGL2
+// drivers reject struct types in parameter positions.
+//
+// Requires in scope:
+//   terrainTangentBasis            — from terrainSample.glsl
+//   snoise, perlinNoise            — from simplex.glsl, perlin.glsl
+//   FractalNoise3, terrainBandWeight — from fractalNoise3.glsl
+//   applyTerrain                   — from terrain.glsl
+//
+// Uniforms referenced (declared in the compute pass before this include):
+//   uNoiseType, uNoiseScale, uNoiseOctaves, uNoisePersistence, uNoiseLacunarity
+//   uGaussCenter, uGaussSigma, uGaussAmplitude
+//   uFractalAmp, uFractalFreq, uFractalOctaves, uFractalLacunarity, uFractalGain
+//   uErosionEnabled + all uErosion* params
+//   uBandTexel   — grid spacing used to fade unresolved octaves (0 = no fading)
 
 // ── Noise type routing ────────────────────────────────────────────────────────
 
@@ -147,5 +143,3 @@ float displNorm(vec3 P, vec3 up) {
   computeElevation(P, up, e, _r, _ed);
   return e;
 }
-
-`;

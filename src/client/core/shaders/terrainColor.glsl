@@ -20,7 +20,7 @@
 #include "terrainSample.glsl"
 #include "shaderUtils.glsl"
 
-// uSeaLevel declared before treeGLSL/terrainClassificationGLSL (required in scope).
+// uSeaLevel declared before tree.glsl / terrainClassification.glsl (required in scope).
 uniform float uSeaLevel;
 
 // ── Color uniforms ────────────────────────────────────────────────────────────

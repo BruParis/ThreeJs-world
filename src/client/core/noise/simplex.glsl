@@ -1,14 +1,8 @@
-/**
- * 3D Simplex noise — GLSL 3 implementation.
- * Author: Stefan Gustavson (public domain).
- *
- * Kept here for reference. The active terrain shader uses perlinNoiseGLSL
- * (classic Perlin) so that GPU and CPU produce identical output.
- *
- * Exposes:
- *   float snoise(vec3 v)  — output approximately in [-1, 1]
- */
-export const simplexNoiseGLSL = /* glsl */`
+// 3D Simplex noise — GLSL 3 implementation.
+// Author: Stefan Gustavson (public domain).
+//
+// Exposes:
+//   float snoise(vec3 v)  — output approximately in [-1, 1]
 
 // ── Simplex noise (Stefan Gustavson, public domain) ───────────────────────
 
@@ -86,4 +80,3 @@ float simplexFbm(vec3 p, int octaves, float persistence, float lacunarity) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-`;

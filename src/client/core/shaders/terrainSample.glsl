@@ -62,7 +62,7 @@ struct TerrainSample {
 //         (which is neither square nor evenly spaced on a sphere).
 //
 // ridgeMap and erosionDepth live in the separate attribute texture and are
-// sampled directly in the fragment shader — see terrainColorGLSL.
+// sampled directly in the fragment shader — see terrainMaterial.frag.glsl.
 
 vec4 packElevationChannel(float elev, vec3 grad) {
   return vec4(elev, grad);

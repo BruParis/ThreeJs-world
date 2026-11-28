@@ -1,29 +1,20 @@
-/**
- * Bump compute shader (GLSL ES 3.0 fragment).
- *
- * Bakes the two normal-perturbation signals that are too expensive to evaluate
- * per fragment at render time.  Both are sampled in 3D (see patchBakeGLSL) and
- * stored as 3D vectors tangent to the undisplaced surface.
- *
- * MRT output:
- *   location 0 — water: gradient of the wave height field (strength factor = 1;
- *                the render shader multiplies by uWaterNormalStrength)
- *   location 1 — trees: canopy tilt vector, components in [-1, 1]
- *
- * Signals finer than the baked texel grid are faded out.
- */
+// Bump compute shader (GLSL ES 3.0 fragment).
+//
+// Bakes the two normal-perturbation signals that are too expensive to evaluate
+// per fragment at render time.  Both are sampled in 3D (see patchBake.glsl) and
+// stored as 3D vectors tangent to the undisplaced surface.
+//
+// MRT output:
+//   location 0 — water: gradient of the wave height field (strength factor = 1;
+//                the render shader multiplies by uWaterNormalStrength)
+//   location 1 — trees: canopy tilt vector, components in [-1, 1]
+//
+// Signals finer than the baked texel grid are faded out.
 
-import { terrainSampleGLSL } from '@core/shaders/terrainSampleGLSL';
-import { patchBakeGLSL }     from '@core/shaders/patchBakeGLSL';
-import { simplexNoiseGLSL }  from '@core/noise/simplexGLSL';
-import { fractalNoise3GLSL } from '@core/noise/fractalNoise3GLSL';
-
-export const bumpComputeGLSL = /* glsl */`
-
-${terrainSampleGLSL}
-${patchBakeGLSL}
-${simplexNoiseGLSL}
-${fractalNoise3GLSL}
+#include "terrainSample.glsl"
+#include "patchBake.glsl"
+#include "../noise/simplex.glsl"
+#include "../noise/fractalNoise3.glsl"
 
 uniform float uWaterNormalFreq;
 uniform float uTreeBumpFreq;
@@ -64,4 +55,3 @@ void main() {
   float treeFade = terrainBandWeight(1.0 / max(uTreeBumpFreq, 1e-6), uBandTexel);
   fragTree = vec4(tilt * treeFade, 0.0);
 }
-`;

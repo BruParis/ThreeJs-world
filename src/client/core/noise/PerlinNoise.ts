@@ -6,7 +6,7 @@ import { REFERENCE_PERMUTATION } from './PerlinReference';
  *
  * When constructed with no seed, uses the Ken Perlin reference permutation table
  * (see PerlinReference.ts).  This produces bit-for-bit identical output to the
- * GLSL perlinNoise() function in perlinGLSL.ts for the same (x, y, z) inputs.
+ * GLSL perlinNoise() function in perlin.glsl for the same (x, y, z) inputs.
  *
  * When constructed with a seed, the table is shuffled and output will differ
  * from the GPU shader (by design — seeded instances generate unique noise per plate).

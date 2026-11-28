@@ -1,24 +1,21 @@
-/**
- * Classic 3D Perlin noise — GLSL 3 implementation.
- *
- * The permutation table is NOT baked into the shader source.  Instead it is
- * provided at runtime via a 256×1 R32F DataTexture uniform (uPermTex).
- * This allows the seed to change without recompiling any shader.
- *
- * The texture is built CPU-side from PerlinNoise3D's permutation array and
- * uploaded once per seed change by TileShaderPatchOperation.
- *
- * Exposes two GLSL functions:
- *
- *   float perlinNoise(float x, float y, float z)
- *     Raw noise, output in [-1, 1].
- *     Matches PerlinNoise3D.noise(x, y, z) for the same permutation.
- *
- *   float perlinFbm(vec3 p, int octaves, float persistence, float lacunarity)
- *     Fractal Brownian Motion.  Output in [-1, 1].
- *     Matches PerlinNoise3D.fbm(x, y, z, octaves, persistence, lacunarity).
- */
-export const perlinNoiseGLSL = /* glsl */`
+// Classic 3D Perlin noise — GLSL 3 implementation.
+//
+// The permutation table is NOT baked into the shader source.  Instead it is
+// provided at runtime via a 256×1 R32F DataTexture uniform (uPermTex).
+// This allows the seed to change without recompiling any shader.
+//
+// The texture is built CPU-side from PerlinNoise3D's permutation array and
+// uploaded once per seed change by TileShaderPatchOperation.
+//
+// Exposes two GLSL functions:
+//
+//   float perlinNoise(float x, float y, float z)
+//     Raw noise, output in [-1, 1].
+//     Matches PerlinNoise3D.noise(x, y, z) for the same permutation.
+//
+//   float perlinFbm(vec3 p, int octaves, float persistence, float lacunarity)
+//     Fractal Brownian Motion.  Output in [-1, 1].
+//     Matches PerlinNoise3D.fbm(x, y, z, octaves, persistence, lacunarity).
 
 // ── Classic 3D Perlin noise ───────────────────────────────────────────────
 // Permutation table: 256×1 R32F texture, value = perm[i] as float.
@@ -90,4 +87,3 @@ float perlinFbm(vec3 p, int octaves, float persistence, float lacunarity) {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
-`;

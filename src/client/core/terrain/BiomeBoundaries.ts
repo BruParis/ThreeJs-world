@@ -8,7 +8,7 @@
  *   - the Shaders tab: rays drawn from a point on the flat patch (the patch is a
  *     gnomonic projection, so its straight lines are great circles).
  *
- * The elevation bake pass (see biomeGLSL) finds, per texel, the nearest
+ * The elevation bake pass (see biome.glsl) finds, per texel, the nearest
  * boundary — the side of it tells the biome of the texel — and the distance to
  * every other biome, from which it derives blend weights.  Biome parameters are
  * blended with these weights, so transitions are smooth and continuous across
@@ -21,7 +21,7 @@
 import * as THREE from 'three';
 
 // ── Biome ids ──────────────────────────────────────────────────────────────────
-// Must stay below BIOME_MAX (biomeGLSL packs per-biome values in vec4s).
+// Must stay below BIOME_MAX (biome.glsl packs per-biome values in vec4s).
 
 export const BIOME_STANDARD = 0;
 export const BIOME_OCEAN    = 1;
@@ -77,7 +77,7 @@ export function pushBoundaryEdge(
 
 // ── GPU packing ────────────────────────────────────────────────────────────────
 
-/** Edges stored per texture row pair — must match BIOME_EDGES_PER_ROW in biomeGLSL. */
+/** Edges stored per texture row pair — passed to biome.glsl as a define. */
 export const BIOME_EDGES_PER_ROW = 1024;
 /** Edges beyond this count are dropped (with a warning). */
 export const MAX_BIOME_EDGES = BIOME_EDGES_PER_ROW * 16;

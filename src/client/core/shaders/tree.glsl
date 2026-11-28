@@ -50,7 +50,7 @@ float _treesAmount(float height, float normalY, float ridgeMap) {
 // Takes individual fields instead of a struct — many WebGL2 drivers reject
 // struct types in function parameter positions.
 //
-// isWater — pre-classified water flag from terrainClassificationGLSL; if true,
+// isWater — pre-classified water flag from terrainClassification.glsl; if true,
 //           returns 0 immediately (replaces the per-sample uSeaLevel smoothstep).
 // isGrass — preliminary grass-zone flag (elevation + slope, without !isTree);
 //           gates trees to grass-zone areas by design.

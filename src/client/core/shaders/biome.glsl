@@ -1,37 +1,31 @@
-/**
- * Biome blending — per-texel biome weights from the boundary arcs of a patch.
- *
- * The boundaries come from core/terrain/BiomeBoundaries (packed edge texture).
- * For a point p on the planet:
- *   1. p is displaced by a small band-limited noise (domain warp), so the
- *      straight boundary arcs become natural, irregular coastlines.
- *   2. The nearest boundary arc gives the biome p is in (its side of the arc).
- *      When the nearest point is an arc end shared by several arcs (a corner),
- *      the arc leaving that corner closest in direction to p wins: it is one of
- *      the two arcs bounding the sector p lies in.
- *   3. For every other biome b, dist[b] = distance to the nearest arc touching b.
- *      Weights: own biome 1, other biome b 1 - smoothstep(0, W, dist[b]), then
- *      normalised.  On a boundary both sides weigh 1 : 1, so the blend is
- *      continuous; the transition is 2 W wide.
- *
- * Distances are angles on the unit sphere (radians).
- *
- * Exposes:
- *   vec4  biomeWeights(vec3 dir)              weights of biomes 0..3, summing to 1
- *   float biomeBlendElevation(float e, vec4 w) elevation with the per-biome
- *                                              parameters blended in
- *   float biomeReliefFactor(vec4 w)           blended relief scale (ridges, erosion)
- *
- * Requires in scope: snoise (simplexGLSL), terrainBandWeight (fractalNoise3GLSL),
- * uPlanetRadius and uBandTexel (patchBakeGLSL).
- */
-
-import { BIOME_EDGES_PER_ROW, BIOME_MAX } from '@core/terrain/BiomeBoundaries';
-
-export const biomeGLSL = /* glsl */`
-
-#define BIOME_EDGES_PER_ROW ${BIOME_EDGES_PER_ROW}
-#define BIOME_MAX ${BIOME_MAX}
+// Biome blending — per-texel biome weights from the boundary arcs of a patch.
+//
+// The boundaries come from core/terrain/BiomeBoundaries (packed edge texture).
+// For a point p on the planet:
+//   1. p is displaced by a small band-limited noise (domain warp), so the
+//      straight boundary arcs become natural, irregular coastlines.
+//   2. The nearest boundary arc gives the biome p is in (its side of the arc).
+//      When the nearest point is an arc end shared by several arcs (a corner),
+//      the arc leaving that corner closest in direction to p wins: it is one of
+//      the two arcs bounding the sector p lies in.
+//   3. For every other biome b, dist[b] = distance to the nearest arc touching b.
+//      Weights: own biome 1, other biome b 1 - smoothstep(0, W, dist[b]), then
+//      normalised.  On a boundary both sides weigh 1 : 1, so the blend is
+//      continuous; the transition is 2 W wide.
+//
+// Distances are angles on the unit sphere (radians).
+//
+// Exposes:
+//   vec4  biomeWeights(vec3 dir)              weights of biomes 0..3, summing to 1
+//   float biomeBlendElevation(float e, vec4 w) elevation with the per-biome
+//                                              parameters blended in
+//   float biomeReliefFactor(vec4 w)           blended relief scale (ridges, erosion)
+//
+// Requires in scope: snoise (simplex.glsl), terrainBandWeight (fractalNoise3.glsl),
+// uPlanetRadius and uBandTexel (patchBake.glsl).
+//
+// Defines (TerrainPatchBaker, from core/terrain/BiomeBoundaries):
+//   BIOME_EDGES_PER_ROW, BIOME_MAX
 
 uniform highp sampler2D uBiomeEdgeTex;
 uniform int   uBiomeEdgeCount;   // 0 → the whole patch is uBiomeDefault
@@ -136,5 +130,3 @@ float biomeBlendElevation(float e, vec4 w) {
 float biomeReliefFactor(vec4 w) {
   return dot(w, uBiomeElevScale);
 }
-
-`;
