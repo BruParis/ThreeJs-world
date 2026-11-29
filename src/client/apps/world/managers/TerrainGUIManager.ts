@@ -13,12 +13,13 @@
 
 import { Pane } from 'tweakpane';
 import { type TerrainParams } from '../../../shared/terrain/TerrainParams';
+import type { ShaderPatchOutline } from '../visualization/ShaderPatchOutline';
 
 export class TerrainGUIManager {
   private pane: Pane;
   private readonly unsubscribe: () => void;
 
-  constructor(params: TerrainParams, contentArea: HTMLElement) {
+  constructor(params: TerrainParams, contentArea: HTMLElement, patchOutline: ShaderPatchOutline) {
     this.pane = new Pane({ title: 'Terrain' });
     this.pane.element.style.position = 'absolute';
     this.pane.element.style.top      = '0';
@@ -81,6 +82,9 @@ export class TerrainGUIManager {
     });
 
     this.pane.addBinding(state, 'more', { label: 'Other settings', readonly: true });
+
+    // Where the Shaders-tab patch lies on the planet, to compare both tabs.
+    this.pane.addBinding(patchOutline, 'visible', { label: 'Shaders patch' });
 
     // Keep the pane in step with edits made in the Shaders tab.
     this.unsubscribe = params.onChange(() => {

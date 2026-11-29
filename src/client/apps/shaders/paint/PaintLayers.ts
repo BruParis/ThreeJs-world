@@ -167,14 +167,14 @@ export const PAINT_LAYERS: readonly PaintLayerDef[] = [
   // ── Biome transitions ──────────────────────────────────────────────────────
   {
     id: 'biomeTransitionWidth', label: 'Width', path: ['Transitions'], slot: { tex: 3, ch: 1 }, kind: 'parameter',
-    min: 0, max: 300,
+    min: 50, max: 300,
     panelValue: (P) => P.biomeTransitionKm,
     shown: always,
     format: (v) => `${v.toFixed(0)} km`,
   },
   {
     id: 'biomeEdgeNoise', label: 'Edge noise', path: ['Transitions'], slot: { tex: 3, ch: 2 }, kind: 'parameter',
-    min: 0, max: 100,
+    min: 30, max: 200,
     panelValue: (P) => P.biomeBoundaryNoiseKm,
     shown: always,
     format: (v) => `${v.toFixed(1)} km`,

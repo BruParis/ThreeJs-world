@@ -255,3 +255,8 @@ The doc/ folder is not real software documentation. Just some draft, notes on id
 ## Branch Structure
 
 This repository has multiple feature branches (stats, statsgui, socketio, cannonjs, etc.) demonstrating different Three.js capabilities. The master branch is the minimal baseline without these features.
+
+## Guidelines
+
+- Wait for the user's go before making any changes.
+- Use read-only git commands (unless told otherwise).

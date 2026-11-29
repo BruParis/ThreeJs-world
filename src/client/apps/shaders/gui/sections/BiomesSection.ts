@@ -98,13 +98,13 @@ export function addBiomesSection(pane: Pane, ctx: GUIContext, biomes: BiomeGUICo
   };
   const transFolder = pane.addFolder({ title: 'Transitions', expanded: false });
   const transPattern = transFolder.addFolder({ title: 'Pattern', expanded: true });
-  transPattern.addBinding(transState, 'wavelengthKm', { label: 'Noise λ (km)', min: 5, max: 500, step: 1 })
+  transPattern.addBinding(transState, 'wavelengthKm', { label: 'Noise λ (km)', min: 50, max: 300, step: 1 })
     .on('change', ({ value }) => { P.biomeBoundaryNoiseWavelengthKm = value; upd.elevation(); });
   const transPaint = transFolder.addFolder({ title: 'Paintable', expanded: true });
-  const width = transPaint.addBinding(transState, 'transitionKm', { label: 'Width (km)', min: 0, max: 300, step: 1 })
+  const width = transPaint.addBinding(transState, 'transitionKm', { label: 'Width (km)', min: 50, max: 300, step: 1 })
     .on('change', ({ value }) => { P.biomeTransitionKm = value; upd.elevation(); });
   attachPaintIcon(width.element, 'biomeTransitionWidth', ctx.paint);
-  const edgeNoise = transPaint.addBinding(transState, 'noiseKm', { label: 'Edge noise (km)', min: 0, max: 100, step: 0.5 })
+  const edgeNoise = transPaint.addBinding(transState, 'noiseKm', { label: 'Edge noise (km)', min: 30, max: 200, step: 1 })
     .on('change', ({ value }) => { P.biomeBoundaryNoiseKm = value; upd.elevation(); });
   attachPaintIcon(edgeNoise.element, 'biomeEdgeNoise', ctx.paint);
 

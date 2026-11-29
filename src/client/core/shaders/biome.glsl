@@ -40,26 +40,29 @@ uniform vec4 uBiomeElevScale;
 
 uniform float uBiomeSeaRaw;      // sea level, raw elevation (seaLevel - offset)
 
+// Boundary noise: fractal, from Noise λ down to the texel size.
+const int BIOME_WARP_OCTAVES = 10;
+
 vec3 biomeWarp(vec3 dir, float warpAmp) {
   if (warpAmp <= 0.0) return dir;
   vec3  P    = dir * uPlanetRadius;
   vec3  w    = vec3(0.0);
   float amp  = 1.0;
   float freq = uBiomeWarpFreq;
-  float norm = 0.0;
-  for (int i = 0; i < 4; i++) {
+  // uLoopGuard: loops not unrolled, snoise compiled once (shader size).
+  for (int i = 0; i < BIOME_WARP_OCTAVES + uLoopGuard; i++) {
     float bw = terrainBandWeight(1.0 / freq, uBandTexel);
-    if (bw > 0.0) {
-      vec3 q = P * freq;
-      w += amp * bw * vec3(
-        snoise(q),
-        snoise(q + vec3(31.41, 17.13, 5.93)),
-        snoise(q + vec3(-11.37, 47.29, 23.81)));
+    if (bw <= 0.0) break;   // finer octaves are not resolved either
+    vec3 q = P * freq;
+    for (int c = 0; c < 3 + uLoopGuard; c++) {
+      vec3 off = c == 0 ? vec3(0.0) : (c == 1 ? vec3(31.41, 17.13, 5.93) : vec3(-11.37, 47.29, 23.81));
+      w[c] += amp * bw * snoise(q + off);
     }
-    norm += amp;
     amp  *= 0.5;
     freq *= 2.0;
   }
+  // Normalised over all octaves, resolved or not: seamless across LOD levels.
+  float norm = 2.0 * (1.0 - pow(0.5, float(BIOME_WARP_OCTAVES)));
   return normalize(dir + w * (warpAmp / norm));
 }
 

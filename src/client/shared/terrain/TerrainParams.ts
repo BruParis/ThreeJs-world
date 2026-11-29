@@ -167,11 +167,11 @@ export class TerrainParams {
   // Where each biome lies is given per patch (biome boundaries); these are the
   // parameters of the transitions and of each biome.
   /** Full width of the transition between two biomes, km. */
-  biomeTransitionKm = 40;
+  biomeTransitionKm = 170;
   /** Amplitude of the noise that makes boundaries irregular (coastlines), km. */
-  biomeBoundaryNoiseKm = 15;
+  biomeBoundaryNoiseKm = 120;
   /** Wavelength of the coarsest octave of that noise, km. */
-  biomeBoundaryNoiseWavelengthKm = 80;
+  biomeBoundaryNoiseWavelengthKm = 150;
   /**
    * Ocean biome: depth of the flat ocean floor below sea level, normalised
    * elevation.  The floor stays at this depth whatever the elevation offset.
