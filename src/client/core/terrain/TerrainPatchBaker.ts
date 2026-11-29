@@ -180,8 +180,9 @@ export class TerrainPatchBaker {
       uBiomeDefault:          { value: BIOME_STANDARD },
       uBiomeTransitionKm:     { value: 0 },
       uBiomeEdgeNoiseKm:      { value: 0 },
+      uBiomeEdgeNoiseLambdaKm:{ value: 0 },
       uBiomeKmToRad:          { value: 1 / WORLD_RADIUS_KM },
-      uBiomeWarpFreq:         { value: 1 },
+      uBiomeKmPerUnit:        { value: 1 },
       uBiomeElevBase:         { value: new THREE.Vector4() },
       uBiomeElevScale:        { value: new THREE.Vector4(1, 1, 1, 1) },
       uBiomeSeaRaw:           { value: 0 },
@@ -364,7 +365,8 @@ export class TerrainPatchBaker {
     u.uBiomeDefault.value   = biomes.defaultBiome;
     u.uBiomeTransitionKm.value = params.biomeTransitionKm;
     u.uBiomeEdgeNoiseKm.value  = params.biomeBoundaryNoiseKm;
-    u.uBiomeWarpFreq.value  = params.kmPerUnit / Math.max(params.biomeBoundaryNoiseWavelengthKm, 1e-3);
+    u.uBiomeEdgeNoiseLambdaKm.value = params.biomeBoundaryNoiseWavelengthKm;
+    u.uBiomeKmPerUnit.value = params.kmPerUnit;
     const elev = params.biomeElevationParams();
     (u.uBiomeElevBase.value  as THREE.Vector4).fromArray(elev.base);
     (u.uBiomeElevScale.value as THREE.Vector4).fromArray(elev.scale);

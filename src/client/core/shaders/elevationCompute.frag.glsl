@@ -56,6 +56,7 @@ uniform float uErosionCreaseRounding;
 // Biome transitions (km), read through paintLayer3.
 uniform float uBiomeTransitionKm;
 uniform float uBiomeEdgeNoiseKm;
+uniform float uBiomeEdgeNoiseLambdaKm;
 // Always 0.  Added to the bound of loops that repeat the whole terrain pipeline
 // (finite differences) so the compiler cannot unroll them: unrolled, the
 // pipeline is inlined once per sample and the program gets too big for some
@@ -68,6 +69,7 @@ layout(location = 1) out vec4 fragAttr;
 #include "../noise/simplex.glsl"
 #include "../noise/perlin.glsl"
 #include "../noise/fractalNoise3.glsl"
+#include "../noise/noiseLadder.glsl"
 #include "erosion3.glsl"
 #include "terrain.glsl"
 #include "paintMaps.glsl"

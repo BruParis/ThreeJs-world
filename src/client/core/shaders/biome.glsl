@@ -23,8 +23,8 @@
 //   void biomeSample(vec3 dir, float e, out float elev, out float relief,
 //                    out float oceanWeight)
 //
-// Requires in scope: snoise, terrainBandWeight, uPlanetRadius, uBandTexel,
-// paintLayer3 (y = transition width km, z = edge noise km).
+// Requires in scope: snoise, terrainBandWeight, noiseLadder, uPlanetRadius,
+// uBandTexel, paintLayer3 (y = transition width km, z = edge noise km, w = edge noise λ km).
 //
 // Defines: BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN
 
@@ -32,7 +32,7 @@ uniform highp sampler2D uBiomeEdgeTex;
 uniform int   uBiomeEdgeCount;   // 0 → the whole patch is uBiomeDefault
 uniform int   uBiomeDefault;
 uniform float uBiomeKmToRad;     // 1 / planet radius in km
-uniform float uBiomeWarpFreq;    // boundary noise frequency, per terrain unit
+uniform float uBiomeKmPerUnit;   // km per terrain unit
 
 // Per-biome elevation parameters: elevation_b = base_b + scale_b * noiseElevation.
 uniform vec4 uBiomeElevBase;
@@ -40,36 +40,40 @@ uniform vec4 uBiomeElevScale;
 
 uniform float uBiomeSeaRaw;      // sea level, raw elevation (seaLevel - offset)
 
-// Boundary noise: fractal, from Noise λ down to the texel size.
-const int BIOME_WARP_OCTAVES = 10;
+// Boundary noise: fractal, from Noise λ down to the texel size.  λ is
+// paintable, so the octaves follow a noise ladder (noiseLadder.glsl).
+const int   BIOME_WARP_OCTAVES = 10;
+const float BIOME_WARP_REF_KM  = 300.0;   // ladder anchor: λ = 300 / 2^n is the plain fractal
 
-vec3 biomeWarp(vec3 dir, float warpAmp) {
+vec3 biomeWarp(vec3 dir, float warpAmp, float lambdaKm) {
   if (warpAmp <= 0.0) return dir;
-  vec3  P    = dir * uPlanetRadius;
-  vec3  w    = vec3(0.0);
-  float amp  = 1.0;
-  float freq = uBiomeWarpFreq;
+  NoiseLadder L = noiseLadder(uBiomeKmPerUnit / BIOME_WARP_REF_KM, 2.0, uBiomeKmPerUnit / max(lambdaKm, 1e-3),
+                              0.5, BIOME_WARP_OCTAVES);
+  vec3 P = dir * uPlanetRadius;
+  vec3 w = vec3(0.0);
   // uLoopGuard: loops not unrolled, snoise compiled once (shader size).
-  for (int i = 0; i < BIOME_WARP_OCTAVES + uLoopGuard; i++) {
-    float bw = terrainBandWeight(1.0 / freq, uBandTexel);
-    if (bw <= 0.0) break;   // finer octaves are not resolved either
+  for (int i = 0; i < NOISE_LADDER_RUNGS(L) + uLoopGuard; i++) {
+    int   k    = L.first + i;
+    float freq = noiseLadderFreq(L, k);
+    float bw   = terrainBandWeight(1.0 / freq, uBandTexel);
+    if (bw <= 0.0) break;   // finer rungs are not resolved either
+    float env  = noiseLadderWeight(L, k);
+    if (env <= 0.0) continue;
     vec3 q = P * freq;
     for (int c = 0; c < 3 + uLoopGuard; c++) {
       vec3 off = c == 0 ? vec3(0.0) : (c == 1 ? vec3(31.41, 17.13, 5.93) : vec3(-11.37, 47.29, 23.81));
-      w[c] += amp * bw * snoise(q + off);
+      w[c] += env * bw * snoise(q + off);
     }
-    amp  *= 0.5;
-    freq *= 2.0;
   }
   // Normalised over all octaves, resolved or not: seamless across LOD levels.
-  float norm = 2.0 * (1.0 - pow(0.5, float(BIOME_WARP_OCTAVES)));
-  return normalize(dir + w * (warpAmp / norm));
+  return normalize(dir + w * (warpAmp / noiseLadderNorm(L)));
 }
 
 void biomeSample(vec3 dir, float e, out float elev, out float relief, out float oceanWeight) {
   vec4 elevB = uBiomeElevBase + uBiomeElevScale * e;
 
-  float warpAmp = max(paintLayer3(dir * uPlanetRadius).z, 0.0) * uBiomeKmToRad;
+  vec4  paint   = paintLayer3(dir * uPlanetRadius);
+  float warpAmp = max(paint.z, 0.0) * uBiomeKmToRad;
 
   int   own       = uBiomeDefault;
   float coast     = 1e9;   // distance to the nearest coast arc
@@ -79,7 +83,7 @@ void biomeSample(vec3 dir, float e, out float elev, out float relief, out float 
   for (int b = 0; b < BIOME_MAX; b++) dist[b] = 1e9;
 
   if (uBiomeEdgeCount > 0) {
-    vec3 p = biomeWarp(dir, warpAmp);
+    vec3 p = biomeWarp(dir, warpAmp, paint.w);
 
     float best    = 1e9;
     float bestKey = -2.0;

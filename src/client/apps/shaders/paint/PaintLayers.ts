@@ -4,7 +4,9 @@
  * A parameter is paintable when it only acts on values (amplitudes, gains,
  * weights, roundings) and can therefore vary across the patch without tearing
  * the noise.  The pattern parameters (frequencies, octaves, lacunarities, cell
- * scale, seed, noise type) define where the noise is sampled and stay global.
+ * scale, seed, noise type) define where the noise is sampled and stay global,
+ * unless the noise samples a fixed frequency ladder and the parameter only
+ * weights its rungs (core/noise/noiseLadder.glsl).
  *
  * Each layer is one channel of the paint textures read by
  * core/shaders/paintMaps.glsl — `slot` must match the channel layout there.
@@ -36,7 +38,8 @@ export type PaintLayerId =
   | 'erosionRidgeRounding'
   | 'erosionCreaseRounding'
   | 'biomeTransitionWidth'
-  | 'biomeEdgeNoise';
+  | 'biomeEdgeNoise'
+  | 'biomeEdgeNoiseLambda';
 
 export type PaintLayerKind = 'parameter' | 'elevation';
 
@@ -178,6 +181,13 @@ export const PAINT_LAYERS: readonly PaintLayerDef[] = [
     panelValue: (P) => P.biomeBoundaryNoiseKm,
     shown: always,
     format: (v) => `${v.toFixed(1)} km`,
+  },
+  {
+    id: 'biomeEdgeNoiseLambda', label: 'Noise λ', path: ['Transitions'], slot: { tex: 3, ch: 3 }, kind: 'parameter',
+    min: 50, max: 300,
+    panelValue: (P) => P.biomeBoundaryNoiseWavelengthKm,
+    shown: always,
+    format: (v) => `${v.toFixed(0)} km`,
   },
 ];
 

@@ -18,7 +18,8 @@
 //   uPaintTex2   x = erosion gain  y = erosion normalization
 //                z = erosion ridge rounding  w = erosion crease rounding
 //   uPaintTex3   x = c (coverage of the painted base elevation)
-//                y = biome transition width (km)  z = biome edge noise (km)  w = unused
+//                y = biome transition width (km)  z = biome edge noise (km)
+//                w = biome edge noise wavelength λ (km)
 //
 // When uPaintEnabled == 0 (World tab, or no paint) the accessors return the
 // panel uniforms and a zero coverage, so the terrain is exactly the unpainted one.
@@ -38,7 +39,7 @@
 //   uNoisePersistence, uFractalGain, uFractalAmp, uGaussAmplitude,
 //   uErosionStrength, uErosionGullyWeight, uErosionDetail, uErosionGain,
 //   uErosionNormalization, uErosionRidgeRounding, uErosionCreaseRounding,
-//   uBiomeTransitionKm, uBiomeEdgeNoiseKm
+//   uBiomeTransitionKm, uBiomeEdgeNoiseKm, uBiomeEdgeNoiseLambdaKm
 
 uniform int             uPaintEnabled;
 uniform highp sampler2D uPaintTex0;
@@ -94,7 +95,7 @@ vec4 paintLayer2(vec3 P) {
 }
 
 vec4 paintLayer3(vec3 P) {
-  if (uPaintEnabled == 0) return vec4(0.0, uBiomeTransitionKm, uBiomeEdgeNoiseKm, 0.0);
+  if (uPaintEnabled == 0) return vec4(0.0, uBiomeTransitionKm, uBiomeEdgeNoiseKm, uBiomeEdgeNoiseLambdaKm);
   return paintFetch(uPaintTex3, P);
 }
 
