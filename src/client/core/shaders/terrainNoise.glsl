@@ -49,6 +49,10 @@
 // reference to this value.
 #define EROSION_TUNED_AMP 0.125
 
+// Elevation of the noise mean (rawN = 0), also the pivot of the erosion.  With the
+// default amp, it puts the terrain just above sea level at Elev. Offset 0.
+#define NOISE_MEAN_ELEVATION 0.43
+
 // ── Noise type routing ────────────────────────────────────────────────────────
 
 // Band-limited FBM over simplex (type 0) or Perlin (type 1) noise.  Output in [-1, 1].
@@ -144,11 +148,11 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
 
   // Base elevation: the painted value where painted (absolute), the noise elsewhere.
   //   e = mix(noise, v, c) = noise * (1 - c) + w,   w = v * c (l0.x), c = l3.x
-  // rawN is in [-1, 1] (elevation = rawN * 0.5 + 0.5).
-  float noiseElev = rawN * 0.5 + 0.5;
+  // rawN is in [-1, 1] (elevation = rawN * 0.5 + NOISE_MEAN_ELEVATION).
+  float noiseElev = rawN * 0.5 + NOISE_MEAN_ELEVATION;
   outNoiseElev = noiseElev;
   float c = paintLayer3(P).x;
-  rawN = 2.0 * (noiseElev * (1.0 - c) + l0.x) - 1.0;
+  rawN = 2.0 * (noiseElev * (1.0 - c) + l0.x - NOISE_MEAN_ELEVATION);
   if (erode && uPaintEnabled == 1) {
     // Slope of e: (1 - c) * noise' - noise * c' + w'  (rawN units: × 2).
     vec3 t1, t2;
@@ -175,7 +179,8 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
   float erosionWeight = smoothstep(0.7 * uErosionMinSlope, uErosionMinSlope, realSlope);
 
   applyTerrain(
-    P, up, rawN, rawSlope, fadeRange, heightScale, erosionWeight, uErosionEnabled,
+    P, up, rawN, rawSlope, NOISE_MEAN_ELEVATION, fadeRange, heightScale, erosionWeight,
+    uErosionEnabled,
     uErosionOctaves, uErosionScale, l1.y /* strength */,
     l1.z /* gully weight */, l1.w /* detail */, uErosionLacunarity,
     l2.x /* gain */, uErosionCellScale, l2.y /* normalization */,
