@@ -178,11 +178,13 @@ export class TerrainPatchBaker {
       uBiomeEdgeTex:          { value: null },
       uBiomeEdgeCount:        { value: 0 },
       uBiomeDefault:          { value: BIOME_STANDARD },
-      uBiomeHalfWidth:        { value: 0 },
-      uBiomeWarpAmp:          { value: 0 },
+      uBiomeTransitionKm:     { value: 0 },
+      uBiomeEdgeNoiseKm:      { value: 0 },
+      uBiomeKmToRad:          { value: 1 / WORLD_RADIUS_KM },
       uBiomeWarpFreq:         { value: 1 },
       uBiomeElevBase:         { value: new THREE.Vector4() },
       uBiomeElevScale:        { value: new THREE.Vector4(1, 1, 1, 1) },
+      uBiomeSeaRaw:           { value: 0 },
       uPaintEnabled:          { value: 0 },
       uPaintTex0:             { value: null },
       uPaintTex1:             { value: null },
@@ -360,12 +362,13 @@ export class TerrainPatchBaker {
     u.uBiomeEdgeTex.value   = biomes.edgeTexture ?? this.emptyFloatTexture;
     u.uBiomeEdgeCount.value = biomes.edgeTexture ? biomes.edgeCount : 0;
     u.uBiomeDefault.value   = biomes.defaultBiome;
-    u.uBiomeHalfWidth.value = 0.5 * params.biomeTransitionKm / WORLD_RADIUS_KM;
-    u.uBiomeWarpAmp.value   = params.biomeBoundaryNoiseKm / WORLD_RADIUS_KM;
+    u.uBiomeTransitionKm.value = params.biomeTransitionKm;
+    u.uBiomeEdgeNoiseKm.value  = params.biomeBoundaryNoiseKm;
     u.uBiomeWarpFreq.value  = params.kmPerUnit / Math.max(params.biomeBoundaryNoiseWavelengthKm, 1e-3);
     const elev = params.biomeElevationParams();
     (u.uBiomeElevBase.value  as THREE.Vector4).fromArray(elev.base);
     (u.uBiomeElevScale.value as THREE.Vector4).fromArray(elev.scale);
+    u.uBiomeSeaRaw.value    = params.seaLevel - params.elevationOffset;
 
     const paint = patch.paint;
     u.uPaintEnabled.value = paint ? 1 : 0;

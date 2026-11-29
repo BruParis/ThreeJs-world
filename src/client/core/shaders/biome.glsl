@@ -1,4 +1,4 @@
-// Biome blending — per-texel biome weights from the boundary arcs of a patch.
+// Biome blending — per-texel biome elevation from the boundary arcs of a patch.
 //
 // The boundaries come from core/terrain/BiomeBoundaries (packed edge texture).
 // For a point p on the planet:
@@ -6,40 +6,42 @@
 //      straight boundary arcs become natural, irregular coastlines.
 //   2. The nearest boundary arc gives the biome p is in (its side of the arc).
 //      When the nearest point is an arc end shared by several arcs (a corner),
-//      the arc leaving that corner closest in direction to p wins: it is one of
-//      the two arcs bounding the sector p lies in.
+//      the arc leaving that corner closest in direction to p wins.
 //   3. For every other biome b, dist[b] = distance to the nearest arc touching b.
-//      Weights: own biome 1, other biome b 1 - smoothstep(0, W, dist[b]), then
-//      normalised.  On a boundary both sides weigh 1 : 1, so the blend is
-//      continuous; the transition is 2 W wide.
 //
-// Distances are angles on the unit sphere (radians).
+// Transitions, over the half-width W:
+//   land ↔ land : weights 1 - smoothstep(0, W, dist[b]), normalised.
+//   land ↔ ocean: s = distance to the nearest coast arc
+//     land  : h = sea + (L - sea)     * smoothstep(0, W, s)
+//     ocean : h = sea - (sea - floor) * shelf(s / W)
+//
+// W is read on the boundary, at the arc point nearest to p, not at p.
+//
+// Distances are chord lengths on the unit sphere (≈ radians).
 //
 // Exposes:
-//   vec4  biomeWeights(vec3 dir)              weights of biomes 0..3, summing to 1
-//   float biomeBlendElevation(float e, vec4 w) elevation with the per-biome
-//                                              parameters blended in
-//   float biomeReliefFactor(vec4 w)           blended relief scale (ridges, erosion)
+//   void biomeSample(vec3 dir, float e, out float elev, out float relief,
+//                    out float oceanWeight)
 //
-// Requires in scope: snoise (simplex.glsl), terrainBandWeight (fractalNoise3.glsl),
-// uPlanetRadius and uBandTexel (patchBake.glsl).
+// Requires in scope: snoise, terrainBandWeight, uPlanetRadius, uBandTexel,
+// paintLayer3 (y = transition width km, z = edge noise km).
 //
-// Defines (TerrainPatchBaker, from core/terrain/BiomeBoundaries):
-//   BIOME_EDGES_PER_ROW, BIOME_MAX
+// Defines: BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN
 
 uniform highp sampler2D uBiomeEdgeTex;
 uniform int   uBiomeEdgeCount;   // 0 → the whole patch is uBiomeDefault
 uniform int   uBiomeDefault;
-uniform float uBiomeHalfWidth;   // W, radians
-uniform float uBiomeWarpAmp;     // boundary noise amplitude, radians
+uniform float uBiomeKmToRad;     // 1 / planet radius in km
 uniform float uBiomeWarpFreq;    // boundary noise frequency, per terrain unit
 
 // Per-biome elevation parameters: elevation_b = base_b + scale_b * noiseElevation.
 uniform vec4 uBiomeElevBase;
 uniform vec4 uBiomeElevScale;
 
-vec3 biomeWarp(vec3 dir) {
-  if (uBiomeWarpAmp <= 0.0) return dir;
+uniform float uBiomeSeaRaw;      // sea level, raw elevation (seaLevel - offset)
+
+vec3 biomeWarp(vec3 dir, float warpAmp) {
+  if (warpAmp <= 0.0) return dir;
   vec3  P    = dir * uPlanetRadius;
   vec3  w    = vec3(0.0);
   float amp  = 1.0;
@@ -58,75 +60,99 @@ vec3 biomeWarp(vec3 dir) {
     amp  *= 0.5;
     freq *= 2.0;
   }
-  return normalize(dir + w * (uBiomeWarpAmp / norm));
+  return normalize(dir + w * (warpAmp / norm));
 }
 
-vec4 biomeWeights(vec3 dir) {
-  vec4 w = vec4(0.0);
-  if (uBiomeEdgeCount <= 0) {
-    w[uBiomeDefault] = 1.0;
-    return w;
-  }
+void biomeSample(vec3 dir, float e, out float elev, out float relief, out float oceanWeight) {
+  vec4 elevB = uBiomeElevBase + uBiomeElevScale * e;
 
-  vec3 p = biomeWarp(dir);
+  float warpAmp = max(paintLayer3(dir * uPlanetRadius).z, 0.0) * uBiomeKmToRad;
 
-  float best     = 1e9;
-  float bestKey  = -2.0;
-  int   own      = uBiomeDefault;
+  int   own       = uBiomeDefault;
+  float coast     = 1e9;   // distance to the nearest coast arc
+  vec3  footCoast = dir;   // nearest point on it
+  vec3  footBest  = dir;   // nearest point on the nearest arc (any kind)
   float dist[BIOME_MAX];
   for (int b = 0; b < BIOME_MAX; b++) dist[b] = 1e9;
 
-  for (int i = 0; i < uBiomeEdgeCount; i++) {
-    ivec2 ca = ivec2(i % BIOME_EDGES_PER_ROW, 2 * (i / BIOME_EDGES_PER_ROW));
-    vec4 A = texelFetch(uBiomeEdgeTex, ca, 0);
-    vec4 B = texelFetch(uBiomeEdgeTex, ca + ivec2(0, 1), 0);
-    vec3 a = A.xyz;
-    vec3 b = B.xyz;
-    int  left  = int(A.w + 0.5);
-    int  right = int(B.w + 0.5);
+  if (uBiomeEdgeCount > 0) {
+    vec3 p = biomeWarp(dir, warpAmp);
 
-    vec3  n    = normalize(cross(a, b));
-    float side = dot(n, p);
-    vec3  ta   = cross(n, a);   // tangent at a, towards b
-    vec3  tb   = cross(b, n);   // tangent at b, towards a
+    float best    = 1e9;
+    float bestKey = -2.0;
+    for (int i = 0; i < uBiomeEdgeCount; i++) {
+      ivec2 ca = ivec2(i % BIOME_EDGES_PER_ROW, 2 * (i / BIOME_EDGES_PER_ROW));
+      vec4 A = texelFetch(uBiomeEdgeTex, ca, 0);
+      vec4 B = texelFetch(uBiomeEdgeTex, ca + ivec2(0, 1), 0);
+      vec3 a = A.xyz;
+      vec3 b = B.xyz;
+      int  left  = int(A.w + 0.5);
+      int  right = int(B.w + 0.5);
 
-    float d;
-    float key = 2.0;            // interior point: never tied in practice
-    if (dot(p, ta) < 0.0) {
-      d = length(p - a);
-      vec3 t = p - a * dot(p, a);
-      key = dot(t, ta) / max(length(t), 1e-12);
-    } else if (dot(p, tb) < 0.0) {
-      d = length(p - b);
-      vec3 t = p - b * dot(p, b);
-      key = dot(t, tb) / max(length(t), 1e-12);
-    } else {
-      d = abs(side);
+      vec3  n    = normalize(cross(a, b));
+      float side = dot(n, p);
+      vec3  ta   = cross(n, a);   // tangent at a, towards b
+      vec3  tb   = cross(b, n);   // tangent at b, towards a
+
+      float d;
+      vec3  foot;
+      float key = 2.0;            // interior point: never tied in practice
+      if (dot(p, ta) < 0.0) {
+        d    = length(p - a);
+        foot = a;
+        vec3 t = p - a * dot(p, a);
+        key = dot(t, ta) / max(length(t), 1e-12);
+      } else if (dot(p, tb) < 0.0) {
+        d    = length(p - b);
+        foot = b;
+        vec3 t = p - b * dot(p, b);
+        key = dot(t, tb) / max(length(t), 1e-12);
+      } else {
+        d    = abs(side);
+        foot = normalize(p - n * side);
+      }
+
+      if (d < best - 1e-9 || (d <= best + 1e-9 && key > bestKey)) {
+        best     = d;
+        bestKey  = key;
+        own      = side >= 0.0 ? left : right;
+        footBest = foot;
+      }
+      dist[left]  = min(dist[left],  d);
+      dist[right] = min(dist[right], d);
+      if ((left == BIOME_OCEAN) != (right == BIOME_OCEAN) && d < coast) {
+        coast     = d;
+        footCoast = foot;
+      }
     }
-
-    if (d < best - 1e-9 || (d <= best + 1e-9 && key > bestKey)) {
-      best    = d;
-      bestKey = key;
-      own     = side >= 0.0 ? left : right;
-    }
-    dist[left]  = min(dist[left],  d);
-    dist[right] = min(dist[right], d);
   }
 
-  float W = max(uBiomeHalfWidth, 1e-9);
-  float total = 0.0;
+  // Half-width, read on the boundary: on the coast if there is one.
+  vec3  foot = coast < 1e8 ? footCoast : footBest;
+  float W    = max(0.5 * paintLayer3(foot * uPlanetRadius).y * uBiomeKmToRad, 1e-9);
+
+  float sea = uBiomeSeaRaw;
+
+  if (own == BIOME_OCEAN) {
+    float x = clamp(coast / W, 0.0, 1.0);
+    float r = x * (2.0 - x);   // drops right away at the coast, then levels off
+    elev        = clamp(sea - (sea - elevB[BIOME_OCEAN]) * r, 0.0, 1.0);
+    relief      = 0.0;
+    oceanWeight = 0.5 + 0.5 * r;
+    return;
+  }
+
+  // Land: blend the non-ocean biomes, then apply the coastal profile.
+  vec4 w = vec4(0.0);
   for (int b = 0; b < BIOME_MAX; b++) {
-    float wb = (b == own) ? 1.0 : 1.0 - smoothstep(0.0, W, dist[b]);
-    w[b]   = wb;
-    total += wb;
+    if (b == BIOME_OCEAN) continue;
+    w[b] = (b == own) ? 1.0 : 1.0 - smoothstep(0.0, W, dist[b]);
   }
-  return w / total;
-}
+  w /= (w.x + w.y + w.z + w.w);
+  float land = dot(w, elevB);
 
-float biomeBlendElevation(float e, vec4 w) {
-  return clamp(dot(w, uBiomeElevBase + uBiomeElevScale * e), 0.0, 1.0);
-}
-
-float biomeReliefFactor(vec4 w) {
-  return dot(w, uBiomeElevScale);
+  float r = coast < 1e8 ? smoothstep(0.0, W, coast) : 1.0;
+  elev        = clamp(sea + (land - sea) * r, 0.0, 1.0);
+  relief      = dot(w, uBiomeElevScale) * r;
+  oceanWeight = 0.5 - 0.5 * r;
 }

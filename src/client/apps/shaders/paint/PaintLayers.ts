@@ -34,7 +34,9 @@ export type PaintLayerId =
   | 'erosionGain'
   | 'erosionNormalization'
   | 'erosionRidgeRounding'
-  | 'erosionCreaseRounding';
+  | 'erosionCreaseRounding'
+  | 'biomeTransitionWidth'
+  | 'biomeEdgeNoise';
 
 export type PaintLayerKind = 'parameter' | 'elevation';
 
@@ -43,8 +45,8 @@ export interface PaintLayerDef {
   readonly label: string;
   /** Folders of the Paintable part of the panel holding it, e.g. ['Erosion', 'Advanced']. */
   readonly path:  readonly string[];
-  /** Texture (0..2) and channel (0..3) in paintMaps.glsl. */
-  readonly slot:  { readonly tex: 0 | 1 | 2; readonly ch: 0 | 1 | 2 | 3 };
+  /** Texture (0..3) and channel (0..3) in paintMaps.glsl. */
+  readonly slot:  { readonly tex: 0 | 1 | 2 | 3; readonly ch: 0 | 1 | 2 | 3 };
   readonly kind:  PaintLayerKind;
   /** Range of the painted values (same as the panel slider for parameters). */
   readonly min:   number;
@@ -160,6 +162,22 @@ export const PAINT_LAYERS: readonly PaintLayerDef[] = [
     panelValue: (P) => P.erosionCreaseRounding,
     shown: always,
     format: fixed(2),
+  },
+
+  // ── Biome transitions ──────────────────────────────────────────────────────
+  {
+    id: 'biomeTransitionWidth', label: 'Width', path: ['Transitions'], slot: { tex: 3, ch: 1 }, kind: 'parameter',
+    min: 0, max: 300,
+    panelValue: (P) => P.biomeTransitionKm,
+    shown: always,
+    format: (v) => `${v.toFixed(0)} km`,
+  },
+  {
+    id: 'biomeEdgeNoise', label: 'Edge noise', path: ['Transitions'], slot: { tex: 3, ch: 2 }, kind: 'parameter',
+    min: 0, max: 100,
+    panelValue: (P) => P.biomeBoundaryNoiseKm,
+    shown: always,
+    format: (v) => `${v.toFixed(1)} km`,
   },
 ];
 

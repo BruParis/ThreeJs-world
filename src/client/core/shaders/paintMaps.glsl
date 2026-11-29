@@ -1,5 +1,5 @@
-// Paintable parameters — per-location values of the elevation and erosion
-// parameters, painted by the user on the Shaders-tab patch.
+// Paintable parameters — per-location values of the elevation, erosion and
+// biome transition parameters, painted by the user on the Shaders-tab patch.
 //
 // Four RGBA float maps cover the patch (vertex-centred, like the baked
 // textures).  Each parameter channel holds the effective value of that
@@ -17,7 +17,8 @@
 //                z = erosion gully weight  w = erosion detail
 //   uPaintTex2   x = erosion gain  y = erosion normalization
 //                z = erosion ridge rounding  w = erosion crease rounding
-//   uPaintTex3   x = c (coverage of the painted base elevation)   yzw = unused
+//   uPaintTex3   x = c (coverage of the painted base elevation)
+//                y = biome transition width (km)  z = biome edge noise (km)  w = unused
 //
 // When uPaintEnabled == 0 (World tab, or no paint) the accessors return the
 // panel uniforms and a zero coverage, so the terrain is exactly the unpainted one.
@@ -36,7 +37,8 @@
 //   uLoopGuard          — always 0 (elevationCompute.frag.glsl)
 //   uNoisePersistence, uFractalGain, uFractalAmp, uGaussAmplitude,
 //   uErosionStrength, uErosionGullyWeight, uErosionDetail, uErosionGain,
-//   uErosionNormalization, uErosionRidgeRounding, uErosionCreaseRounding
+//   uErosionNormalization, uErosionRidgeRounding, uErosionCreaseRounding,
+//   uBiomeTransitionKm, uBiomeEdgeNoiseKm
 
 uniform int             uPaintEnabled;
 uniform highp sampler2D uPaintTex0;
@@ -92,7 +94,7 @@ vec4 paintLayer2(vec3 P) {
 }
 
 vec4 paintLayer3(vec3 P) {
-  if (uPaintEnabled == 0) return vec4(0.0);
+  if (uPaintEnabled == 0) return vec4(0.0, uBiomeTransitionKm, uBiomeEdgeNoiseKm, 0.0);
   return paintFetch(uPaintTex3, P);
 }
 

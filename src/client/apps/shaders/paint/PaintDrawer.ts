@@ -5,8 +5,8 @@
  *
  *   [drawer: one column per panel group]   [workbench]   [terrain patch]
  *
- * The drawer mirrors the Paintable folders of the Terrain panel: a column per
- * group (Elevation, Erosion), sub-folders (Advanced) as sub-headings, and one
+ * The drawer mirrors the Paintable folders of the panels: a column per group
+ * (Elevation, Erosion, Transitions), sub-folders (Advanced) as sub-headings, and one
  * small card per layer showing its values as a grey map.  The cards lie flat on
  * the ground, each column running from back (-Z) to front (+Z).  Selecting a layer
  * pulls its card out of the drawer onto the workbench: it lies flat at the

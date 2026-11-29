@@ -10,12 +10,12 @@
 //     R = rawElev [0,1]   GBA = surface gradient (3D tangent vector, per terrain unit)
 //   location 1 — attribute texture
 //     R = ridgeMap [-1,1]  G = erosionDepth packed (×0.5+0.5)
-//     B = weight of the ocean biome [0,1]
+//     B = ocean weight [0,1]
 //     A = noise elevation alone, before painting and erosion [0,1] (shown by the
 //         Shaders-tab paint layer of the base elevation)
 //
 // Biomes (see biome.glsl): the noise elevation is blended with the per-biome
-// parameters, using weights derived from the biome boundaries of the patch.
+// parameters across the biome boundaries of the patch.
 // The gradient is taken on the blended elevation, so transitions shade correctly.
 //
 // Paintable parameters (see paintMaps.glsl): on the Shaders tab the user can
@@ -53,6 +53,9 @@ uniform float uErosionCellScale;
 uniform float uErosionNormalization;
 uniform float uErosionRidgeRounding;
 uniform float uErosionCreaseRounding;
+// Biome transitions (km), read through paintLayer3.
+uniform float uBiomeTransitionKm;
+uniform float uBiomeEdgeNoiseKm;
 // Always 0.  Added to the bound of loops that repeat the whole terrain pipeline
 // (finite differences) so the compiler cannot unroll them: unrolled, the
 // pipeline is inlined once per sample and the program gets too big for some
@@ -83,27 +86,26 @@ void main() {
   terrainTangentBasis(up, t1, t2);
   float h = max(uTexelSize, 1e-6);
 
-  float noiseElev = 0.0, ridge = 0.0, erosionDepth = 0.0, baseNoise = 0.0;
+  float rawElev = 0.0, ridge = 0.0, erosionDepth = 0.0, baseNoise = 0.0;
+  float relief = 0.0, oceanWeight = 0.0;
   float d1 = 0.0, d2 = 0.0;   // (right - left), (up - down)
   for (int k = 0; k < 5 + uLoopGuard; k++) {
     float s   = (k == 1 || k == 3) ? -1.0 : 1.0;
     vec3  off = k == 0 ? vec3(0.0) : (k < 3 ? t1 : t2) * (s * h);
-    float e, r, ed, bn;
+    float e, r, ed, bn, b, rl, ow;
     computeElevation(P + off, up, e, r, ed, bn);
+    biomeSample(normalize(P + off), e, b, rl, ow);
     if (k == 0) {
-      noiseElev = e; ridge = r; erosionDepth = ed; baseNoise = bn;
+      rawElev = b; ridge = r; erosionDepth = ed; baseNoise = bn;
+      relief = rl; oceanWeight = ow;
+    } else if (k < 3) {
+      d1 += s * b;
     } else {
-      float b = biomeBlendElevation(e, biomeWeights(normalize(P + off)));
-      if (k < 3) d1 += s * b;
-      else       d2 += s * b;
+      d2 += s * b;
     }
   }
   vec3 grad = (t1 * d1 + t2 * d2) / (2.0 * h);
 
-  vec4  biome   = biomeWeights(up);
-  float rawElev = biomeBlendElevation(noiseElev, biome);
-  float relief  = biomeReliefFactor(biome);
-
   fragColor = packElevationChannel(rawElev, grad);
-  fragAttr  = vec4(ridge * relief, erosionDepth * relief * 0.5 + 0.5, biome[BIOME_OCEAN], baseNoise);
+  fragAttr  = vec4(ridge * relief, erosionDepth * relief * 0.5 + 0.5, oceanWeight, baseNoise);
 }

@@ -22,7 +22,7 @@
 //   Attribute texture  (NearestFilter — discrete per-texel data, must NOT be interpolated)
 //     R = ridgeMap     [-1, 1]
 //     G = erosionDepth  [0, 1]  (packed from [-1,1] with * 0.5 + 0.5; unpack with * 2.0 - 1.0)
-//     B = ocean biome weight [0, 1]
+//     B = ocean weight [0, 1]
 //     A = unused
 //
 // Keeping ridgeMap and erosionDepth in a separate NearestFilter texture is
