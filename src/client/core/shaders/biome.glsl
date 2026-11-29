@@ -50,15 +50,21 @@ uniform float uBiomeSeaRaw;      // sea level, raw elevation (seaLevel - offset)
 const int   BIOME_WARP_OCTAVES = 10;
 const float BIOME_WARP_REF_KM  = 300.0;   // ladder anchor: λ = 300 / 2^n is the plain fractal
 
-// Transition width, edge noise and λ (km) at dir.  The three share one smooth
-// noise, much coarser than λ so it never shows as a pattern of its own.
+// Transition width, edge noise and λ (km) at dir.  Each has its own smooth
+// noise (distinct offsets), much coarser than λ so it never shows as a pattern.
 const float BIOME_PARAM_NOISE_KM = 2000.0;
 
 vec3 biomeParams(vec3 dir) {
   if (uBiomeParamNoise == 0) return paintLayer3(dir * uPlanetRadius).yzw;
-  vec3  q = dir * uPlanetRadius * (uBiomeKmPerUnit / BIOME_PARAM_NOISE_KM) + vec3(71.3, -23.9, 45.1);
-  float n = (snoise(q) + 0.5 * snoise(2.0 * q)) / 1.5;
-  return mix(uBiomeParamMin, uBiomeParamMax, smoothstep(-0.6, 0.6, n));   // full range reached
+  vec3 q = dir * uPlanetRadius * (uBiomeKmPerUnit / BIOME_PARAM_NOISE_KM);
+  vec3 t;
+  // uLoopGuard: not unrolled, snoise compiled once (shader size).
+  for (int c = 0; c < 3 + uLoopGuard; c++) {
+    vec3  off = c == 0 ? vec3(71.3, -23.9, 45.1) : (c == 1 ? vec3(-37.7, 59.2, 13.4) : vec3(18.6, 33.1, -64.8));
+    float n   = (snoise(q + off) + 0.5 * snoise(2.0 * q + off)) / 1.5;
+    t[c] = smoothstep(-0.6, 0.6, n);   // full range reached
+  }
+  return mix(uBiomeParamMin, uBiomeParamMax, t);
 }
 
 vec3 biomeWarp(vec3 dir, float warpAmp, float lambdaKm) {

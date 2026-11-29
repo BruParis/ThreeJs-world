@@ -79,7 +79,7 @@ export const NOISE_TYPE_FRACTAL  = 4;
 /** Ranges of the biome transition parameters (km): sliders, paint, World noise. */
 export const BIOME_TRANSITION_KM_RANGE  = { min: 50, max: 300 } as const;
 export const BIOME_EDGE_NOISE_KM_RANGE  = { min: 30, max: 200 } as const;
-export const BIOME_EDGE_LAMBDA_KM_RANGE = { min: 50, max: 300 } as const;
+export const BIOME_EDGE_LAMBDA_KM_RANGE = { min: 80, max: 300 } as const;
 
 /**
  * What a parameter change invalidates.
