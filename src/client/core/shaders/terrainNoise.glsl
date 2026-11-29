@@ -43,8 +43,11 @@
 //   uBandTexel   — grid spacing used to fade unresolved octaves (0 = no fading)
 //   uLoopGuard   — always 0, keeps the finite-difference loops from being unrolled
 
-// Fractal noise amplitude the erosion filter is tuned for.
-#define EROSION_REF_AMP 0.125
+// Fractal noise amplitude the erosion is tuned for: the noise is brought to this
+// amplitude before erosion (see applyTerrain), so all the downstream erosion
+// operations (filter constants, strength, range correction) are tuned in
+// reference to this value.
+#define EROSION_TUNED_AMP 0.125
 
 // ── Noise type routing ────────────────────────────────────────────────────────
 
@@ -95,19 +98,12 @@ void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope, out float rawN, out vec3
   slope = vec3(0.0);
 
   if (uNoiseType == 4) {
-    // FractalNoise3 tracks its derivative analytically.  A painted amp adds
-    // n * grad(amp) (product rule); the small effect of a painted gain is ignored.
+    // FractalNoise3 tracks its derivative analytically.  amp is treated as a
+    // constant: the slope only feeds the erosion, which removes amp (see applyTerrain).
     vec4 l0 = paintLayer0(P);
     vec4 n  = FractalNoise3(P, uFractalFreq, uFractalOctaves, uFractalLacunarity, l0.z, uBandTexel);
     rawN  = l0.w * n.x;
     slope = l0.w * n.yzw;
-    if (needSlope && uPaintEnabled == 1) {
-      vec3 t1, t2;
-      terrainTangentBasis(up, t1, t2);
-      vec4 d1, d2;
-      paintLayer0Grad(P, up, d1, d2);
-      slope += n.x * (t1 * d1.w + t2 * d2.w);
-    }
     slope -= up * dot(slope, up);
     return;
   }
@@ -167,11 +163,11 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
 
   // Erosion calibration (see applyTerrain).  Fractal noise is rawN = amp * fractal:
   // its peaks are at about 0.6 * amp (as in the shadertoy), and the erosion runs
-  // at amp = EROSION_REF_AMP, so amp is a pure vertical scale of the result.
+  // at amp = EROSION_TUNED_AMP, so amp is a pure vertical scale of the result.
   // The other noise types are already in [-1, 1].
   float amp         = max(l0.w, 1e-6);
   float fadeRange   = uNoiseType == 4 ? 0.6 * amp : 1.0;
-  float heightScale = uNoiseType == 4 ? EROSION_REF_AMP / amp : 1.0;
+  float heightScale = uNoiseType == 4 ? EROSION_TUNED_AMP / amp : 1.0;
 
   applyTerrain(
     P, up, rawN, rawSlope, fadeRange, heightScale, uErosionEnabled,
