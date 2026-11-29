@@ -44,12 +44,16 @@ export class TerrainGUIManager {
     };
     refreshDerived();
 
+    let reliefTimer: ReturnType<typeof setTimeout> | null = null;
     this.pane.addBinding(state, 'amplitudeKm', {
       label: 'Relief (km)', min: 0.5, max: 30, step: 0.5,
     }).on('change', ({ value }) => {
       if (syncing) return;
       params.elevationAmplitudeKm = value;
       params.notify('display');
+      // The erosion depends on the real slope: re-bake once the slider settles.
+      if (reliefTimer !== null) clearTimeout(reliefTimer);
+      reliefTimer = setTimeout(() => { reliefTimer = null; params.notify('elevation'); }, 300);
     });
 
     this.pane.addBinding(state, 'exaggeration', {

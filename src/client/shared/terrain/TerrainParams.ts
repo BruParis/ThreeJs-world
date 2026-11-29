@@ -33,6 +33,7 @@ import {
   DEFAULT_EROSION_RIDGE_ROUNDING,
   DEFAULT_EROSION_CREASE_ROUNDING,
   DEFAULT_EROSION_LOWERING,
+  DEFAULT_EROSION_MIN_SLOPE_DEG,
 } from '@core/shaders/erosion3GLSL';
 import {
   DEFAULT_TREE_ELEV_MAX,
@@ -154,6 +155,8 @@ export class TerrainParams {
   erosionRidgeRounding  = DEFAULT_EROSION_RIDGE_ROUNDING;
   erosionCreaseRounding = DEFAULT_EROSION_CREASE_ROUNDING;
   erosionLowering       = DEFAULT_EROSION_LOWERING;
+  /** Real terrain slope (degrees, unexaggerated) from which the erosion is full. */
+  erosionMinSlopeDeg    = DEFAULT_EROSION_MIN_SLOPE_DEG;
 
   // ── Colors ──────────────────────────────────────────────────────────────────
   terrainColors: TerrainColorState = { ...DEFAULT_TERRAIN_COLORS };

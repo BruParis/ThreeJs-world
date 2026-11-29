@@ -48,7 +48,7 @@ export function addScaleSection(folder: FolderApi, ctx: GUIContext): void {
   folder.addBinding(scaleParams, 'kmPerUnit', { label: 'km / unit', min: 1, max: 1000, step: 1 })
     .on('change', ({ value }) => { P.kmPerUnit = value; ctx.refreshScale(); upd.elevation(); });
   folder.addBinding(scaleParams, 'amplitudeKm', { label: 'Relief (km)', min: 0.5, max: 30, step: 0.5 })
-    .on('change', ({ value }) => { P.elevationAmplitudeKm = value; ctx.refreshScale(); upd.display(); });
+    .on('change', ({ value }) => { P.elevationAmplitudeKm = value; ctx.refreshScale(); upd.display(); upd.elevation(); });
   folder.addBinding(scaleParams, 'exaggeration', { label: 'Exaggeration', min: 1, max: 30, step: 0.5 })
     .on('change', ({ value }) => { P.elevationDisplayScale = value; ctx.refreshScale(); upd.display(); });
   folder.addBinding(scaleParams, 'size', { label: 'Patch (units)', min: 0.5, max: 8.0, step: 0.5 })
@@ -212,6 +212,7 @@ export function addErosionSection(folder: FolderApi, ctx: GUIContext): void {
     ridgeRounding:  P.erosionRidgeRounding,
     creaseRounding: P.erosionCreaseRounding,
     lowering:       P.erosionLowering,
+    minSlope:       P.erosionMinSlopeDeg,
   };
 
   folder.addBinding(e, 'enabled', { label: 'Enabled' })
@@ -229,6 +230,8 @@ export function addErosionSection(folder: FolderApi, ctx: GUIContext): void {
     .on('change', ({ value }) => { P.erosionCellScale = value; upd.elevation(); });
   pattern.addBinding(e, 'lowering',   { label: 'Lowering',   min: 0.0,  max: 1.0, step: 0.05 })
     .on('change', ({ value }) => { P.erosionLowering = value; upd.elevation(); });
+  pattern.addBinding(e, 'minSlope',   { label: 'Min slope°',  min: 0.0,  max: 3.0, step: 0.05 })
+    .on('change', ({ value }) => { P.erosionMinSlopeDeg = value; upd.elevation(); });
 
   // ── Paintable ─────────────────────────────────────────────────────────────
   const paintFolder = folder.addFolder({ title: 'Paintable', expanded: true });

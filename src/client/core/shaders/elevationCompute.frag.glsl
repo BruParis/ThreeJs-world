@@ -54,6 +54,8 @@ uniform float uErosionNormalization;
 uniform float uErosionRidgeRounding;
 uniform float uErosionCreaseRounding;
 uniform float uErosionLowering;
+uniform float uErosionSlopeScale;   // tan(real slope) per unit of raw noise slope
+uniform float uErosionMinSlope;     // tan(real slope) from which the erosion is full
 // Biome transitions (km), read through paintLayer3.
 uniform float uBiomeTransitionKm;
 uniform float uBiomeEdgeNoiseKm;

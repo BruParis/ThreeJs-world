@@ -6,13 +6,15 @@
 //      that the eroded terrain keeps the range of the noise
 //
 // Exposes:
-//   void applyTerrain(p, up, rawNoise, rawSlope, fadeRange, heightScale, erosion params…,
+//   void applyTerrain(p, up, rawNoise, rawSlope, fadeRange, heightScale, erosionWeight,
+//                     erosion params…,
 //                     texelSize, out outElev, out outRidge, out outErosionDepth)
 //
 // The position p is 3D (a point on the planet, in terrain units) and rawSlope is
 // the surface gradient of rawNoise at p (a vec3 tangent to the surface).
 // fadeRange:   rawNoise at which the erosion fade target reaches ±1 (≈ noise peaks).
 // heightScale: factor bringing the noise to the height scale the filter is tuned for.
+// erosionWeight: [0, 1] share of the erosion applied (fades it out on flat land).
 //
 // Note: TerrainSample is NOT used as a function parameter type — many WebGL2
 // drivers reject struct types in `in`/`out`/`inout` parameter positions.
@@ -28,6 +30,7 @@ void applyTerrain(
   vec3  rawSlope,
   float fadeRange,
   float heightScale,
+  float erosionWeight,
   int   erosionEnabled,
   int   erosionOctaves,
   float erosionScale,
@@ -58,8 +61,9 @@ void applyTerrain(
     float k = heightScale;
     float r = rawNoise * 0.5 * k;            // height above 0.5
     float fadeTarget = clamp(rawNoise / fadeRange, -1.0, 1.0);
+    float w = erosionWeight;                 // the erosion fades out on flat land
     float magnitude;
-    float delta = applyErosion3(
+    float delta = w * applyErosion3(
       p, up, r + 0.5, rawSlope * 0.5 * k, fadeTarget,
       erosionOctaves, erosionScale, erosionStrength,
       erosionGullyWeight, erosionDetail, erosionLacunarity,
@@ -68,11 +72,13 @@ void applyTerrain(
       texelSize,
       outRidge, outErosionDepth, magnitude
     );
+    outRidge        *= w;
+    outErosionDepth *= w;
     // On flat ground the filter adds fadeTarget * magnitude, which stretches the
     // relief by 1 + magnitude / H (H = height where fadeTarget reaches 1).
     // Undo that stretch so the result keeps the noise range, then undo k.
     float H = 0.5 * fadeRange * k;
-    float s = H / (H + magnitude);
+    float s = H / (H + w * magnitude);
     elev = clamp(0.5 + (r + delta) * s / k, 0.0, 1.0);
   }
 
