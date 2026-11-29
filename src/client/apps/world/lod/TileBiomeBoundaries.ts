@@ -19,7 +19,7 @@ import {
   type BiomeBoundaryEdge,
   type BiomeBoundarySet,
 } from '@core/terrain/BiomeBoundaries';
-import type { TerrainParams } from '../../../shared/terrain/TerrainParams';
+import { BIOME_EDGE_NOISE_KM_RANGE, BIOME_TRANSITION_KM_RANGE } from '../../../shared/terrain/TerrainParams';
 import { WORLD_RADIUS_KM } from '../../../shared/world/World';
 import { TileQuadTree } from '../tectonics/TileQuadTree';
 import { PlateCategory, Tile, TectonicSystem } from '../tectonics/data/Plate';
@@ -68,7 +68,6 @@ export class TileBiomeBoundaries {
   constructor(
     private readonly tree: TileQuadTree,
     private readonly system: TectonicSystem,
-    private readonly params: TerrainParams,
   ) {
     this.tileDiameter = estimateTileDiameter(system);
   }
@@ -78,8 +77,8 @@ export class TileBiomeBoundaries {
     if (tiles.length === 0) return { defaultBiome: BIOME_STANDARD, edges: [] };
 
     // ── Grow by neighbour rings to cover the reach of the boundaries ─────────
-    const p = this.params;
-    const reach = (0.5 * p.biomeTransitionKm + p.biomeBoundaryNoiseKm) / WORLD_RADIUS_KM;
+    // The transition parameters vary over the planet (biome.glsl, biomeParams): use their maxima.
+    const reach = (0.5 * BIOME_TRANSITION_KM_RANGE.max + BIOME_EDGE_NOISE_KM_RANGE.max) / WORLD_RADIUS_KM;
     const rings = Math.min(MAX_RINGS, 1 + Math.ceil(reach / Math.max(this.tileDiameter, 1e-6)));
 
     const map = this.system.edge2TileMap;

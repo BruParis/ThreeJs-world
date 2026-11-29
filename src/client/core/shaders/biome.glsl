@@ -24,7 +24,7 @@
 //                    out float oceanWeight)
 //
 // Requires in scope: snoise, terrainBandWeight, noiseLadder, uPlanetRadius,
-// uBandTexel, paintLayer3 (y = transition width km, z = edge noise km, w = edge noise λ km).
+// uBandTexel, paintLayer3 (when uBiomeParamNoise == 0) (y = transition width km, z = edge noise km, w = edge noise λ km).
 //
 // Defines: BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN
 
@@ -33,6 +33,11 @@ uniform int   uBiomeEdgeCount;   // 0 → the whole patch is uBiomeDefault
 uniform int   uBiomeDefault;
 uniform float uBiomeKmToRad;     // 1 / planet radius in km
 uniform float uBiomeKmPerUnit;   // km per terrain unit
+// 1: transition width, edge noise and λ from a noise over [min, max] (World
+// tab), 0: from paintLayer3.  Vectors: (width, edge noise, λ), km.
+uniform int   uBiomeParamNoise;
+uniform vec3  uBiomeParamMin;
+uniform vec3  uBiomeParamMax;
 
 // Per-biome elevation parameters: elevation_b = base_b + scale_b * noiseElevation.
 uniform vec4 uBiomeElevBase;
@@ -44,6 +49,17 @@ uniform float uBiomeSeaRaw;      // sea level, raw elevation (seaLevel - offset)
 // paintable, so the octaves follow a noise ladder (noiseLadder.glsl).
 const int   BIOME_WARP_OCTAVES = 10;
 const float BIOME_WARP_REF_KM  = 300.0;   // ladder anchor: λ = 300 / 2^n is the plain fractal
+
+// Transition width, edge noise and λ (km) at dir.  The three share one smooth
+// noise, much coarser than λ so it never shows as a pattern of its own.
+const float BIOME_PARAM_NOISE_KM = 2000.0;
+
+vec3 biomeParams(vec3 dir) {
+  if (uBiomeParamNoise == 0) return paintLayer3(dir * uPlanetRadius).yzw;
+  vec3  q = dir * uPlanetRadius * (uBiomeKmPerUnit / BIOME_PARAM_NOISE_KM) + vec3(71.3, -23.9, 45.1);
+  float n = (snoise(q) + 0.5 * snoise(2.0 * q)) / 1.5;
+  return mix(uBiomeParamMin, uBiomeParamMax, smoothstep(-0.6, 0.6, n));   // full range reached
+}
 
 vec3 biomeWarp(vec3 dir, float warpAmp, float lambdaKm) {
   if (warpAmp <= 0.0) return dir;
@@ -72,8 +88,8 @@ vec3 biomeWarp(vec3 dir, float warpAmp, float lambdaKm) {
 void biomeSample(vec3 dir, float e, out float elev, out float relief, out float oceanWeight) {
   vec4 elevB = uBiomeElevBase + uBiomeElevScale * e;
 
-  vec4  paint   = paintLayer3(dir * uPlanetRadius);
-  float warpAmp = max(paint.z, 0.0) * uBiomeKmToRad;
+  vec3  params  = biomeParams(dir);
+  float warpAmp = max(params.y, 0.0) * uBiomeKmToRad;
 
   int   own       = uBiomeDefault;
   float coast     = 1e9;   // distance to the nearest coast arc
@@ -83,7 +99,7 @@ void biomeSample(vec3 dir, float e, out float elev, out float relief, out float 
   for (int b = 0; b < BIOME_MAX; b++) dist[b] = 1e9;
 
   if (uBiomeEdgeCount > 0) {
-    vec3 p = biomeWarp(dir, warpAmp, paint.w);
+    vec3 p = biomeWarp(dir, warpAmp, params.z);
 
     float best    = 1e9;
     float bestKey = -2.0;
@@ -136,7 +152,7 @@ void biomeSample(vec3 dir, float e, out float elev, out float relief, out float 
 
   // Half-width, read on the boundary: on the coast if there is one.
   vec3  foot = coast < 1e8 ? footCoast : footBest;
-  float W    = max(0.5 * paintLayer3(foot * uPlanetRadius).y * uBiomeKmToRad, 1e-9);
+  float W    = max(0.5 * biomeParams(foot).x * uBiomeKmToRad, 1e-9);
 
   float sea = uBiomeSeaRaw;
 

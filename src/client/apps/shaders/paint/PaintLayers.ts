@@ -19,6 +19,9 @@
  */
 
 import {
+  BIOME_EDGE_LAMBDA_KM_RANGE,
+  BIOME_EDGE_NOISE_KM_RANGE,
+  BIOME_TRANSITION_KM_RANGE,
   NOISE_TYPE_FRACTAL,
   NOISE_TYPE_GAUSSIAN,
   type TerrainParams,
@@ -170,21 +173,21 @@ export const PAINT_LAYERS: readonly PaintLayerDef[] = [
   // ── Biome transitions ──────────────────────────────────────────────────────
   {
     id: 'biomeTransitionWidth', label: 'Width', path: ['Transitions'], slot: { tex: 3, ch: 1 }, kind: 'parameter',
-    min: 50, max: 300,
+    ...BIOME_TRANSITION_KM_RANGE,
     panelValue: (P) => P.biomeTransitionKm,
     shown: always,
     format: (v) => `${v.toFixed(0)} km`,
   },
   {
     id: 'biomeEdgeNoise', label: 'Edge noise', path: ['Transitions'], slot: { tex: 3, ch: 2 }, kind: 'parameter',
-    min: 30, max: 200,
+    ...BIOME_EDGE_NOISE_KM_RANGE,
     panelValue: (P) => P.biomeBoundaryNoiseKm,
     shown: always,
     format: (v) => `${v.toFixed(1)} km`,
   },
   {
     id: 'biomeEdgeNoiseLambda', label: 'Noise λ', path: ['Transitions'], slot: { tex: 3, ch: 3 }, kind: 'parameter',
-    min: 50, max: 300,
+    ...BIOME_EDGE_LAMBDA_KM_RANGE,
     panelValue: (P) => P.biomeBoundaryNoiseWavelengthKm,
     shown: always,
     format: (v) => `${v.toFixed(0)} km`,

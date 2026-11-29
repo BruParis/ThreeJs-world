@@ -127,7 +127,7 @@ export class WorldApplication implements TabApplication {
     const tree   = this.tectonicManager.getTileQuadTree();
     const system = this.tectonicManager.getTectonicSystem();
     this.patchOperation?.setTileTree(tree);
-    this.tileBiomes = tree && system ? new TileBiomeBoundaries(tree, system, terrainParams) : null;
+    this.tileBiomes = tree && system ? new TileBiomeBoundaries(tree, system) : null;
     this.lodTileRenderer?.invalidate();
   }
 

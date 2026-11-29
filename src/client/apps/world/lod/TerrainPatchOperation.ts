@@ -81,6 +81,7 @@ export class TerrainPatchOperation implements IPatchOperation {
     private readonly params: TerrainParams = terrainParams,
   ) {
     this.baker = new TerrainPatchBaker(renderer);
+    this.baker.biomeParamsFromNoise = true;
   }
 
   // ── Configuration ──────────────────────────────────────────────────────────

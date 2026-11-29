@@ -41,7 +41,12 @@ import {
   biomeEdgeCount,
   type BiomeBoundarySet,
 } from './BiomeBoundaries';
-import type { TerrainParams } from '../../shared/terrain/TerrainParams';
+import {
+  BIOME_EDGE_LAMBDA_KM_RANGE,
+  BIOME_EDGE_NOISE_KM_RANGE,
+  BIOME_TRANSITION_KM_RANGE,
+  type TerrainParams,
+} from '../../shared/terrain/TerrainParams';
 import { WORLD_RADIUS_KM } from '../../shared/world/World';
 
 export interface PatchBakeResolution {
@@ -122,6 +127,12 @@ export class TerrainPatchBaker {
   /** Released render targets, reused by later patches of the same size. */
   private readonly targetPool = new Map<string, THREE.WebGLRenderTarget[]>();
 
+  /**
+   * Biome transition width, edge noise and λ sampled from a noise over their
+   * ranges (World tab) instead of the panel / painted values.
+   */
+  biomeParamsFromNoise = false;
+
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
 
@@ -183,6 +194,11 @@ export class TerrainPatchBaker {
       uBiomeEdgeNoiseLambdaKm:{ value: 0 },
       uBiomeKmToRad:          { value: 1 / WORLD_RADIUS_KM },
       uBiomeKmPerUnit:        { value: 1 },
+      uBiomeParamNoise:       { value: 0 },
+      uBiomeParamMin:         { value: new THREE.Vector3(
+        BIOME_TRANSITION_KM_RANGE.min, BIOME_EDGE_NOISE_KM_RANGE.min, BIOME_EDGE_LAMBDA_KM_RANGE.min) },
+      uBiomeParamMax:         { value: new THREE.Vector3(
+        BIOME_TRANSITION_KM_RANGE.max, BIOME_EDGE_NOISE_KM_RANGE.max, BIOME_EDGE_LAMBDA_KM_RANGE.max) },
       uBiomeElevBase:         { value: new THREE.Vector4() },
       uBiomeElevScale:        { value: new THREE.Vector4(1, 1, 1, 1) },
       uBiomeSeaRaw:           { value: 0 },
@@ -367,6 +383,7 @@ export class TerrainPatchBaker {
     u.uBiomeEdgeNoiseKm.value  = params.biomeBoundaryNoiseKm;
     u.uBiomeEdgeNoiseLambdaKm.value = params.biomeBoundaryNoiseWavelengthKm;
     u.uBiomeKmPerUnit.value = params.kmPerUnit;
+    u.uBiomeParamNoise.value = this.biomeParamsFromNoise ? 1 : 0;
     const elev = params.biomeElevationParams();
     (u.uBiomeElevBase.value  as THREE.Vector4).fromArray(elev.base);
     (u.uBiomeElevScale.value as THREE.Vector4).fromArray(elev.scale);
