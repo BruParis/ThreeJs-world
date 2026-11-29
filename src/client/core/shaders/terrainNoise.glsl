@@ -43,6 +43,9 @@
 //   uBandTexel   — grid spacing used to fade unresolved octaves (0 = no fading)
 //   uLoopGuard   — always 0, keeps the finite-difference loops from being unrolled
 
+// Fractal noise amplitude the erosion filter is tuned for.
+#define EROSION_REF_AMP 0.125
+
 // ── Noise type routing ────────────────────────────────────────────────────────
 
 // Band-limited FBM over simplex (type 0) or Perlin (type 1) noise.  Output in [-1, 1].
@@ -162,24 +165,20 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
     rawSlope = (1.0 - c) * rawSlope + 2.0 * (gradW - noiseElev * gradC);
   }
 
-  // Compute fadeTarget normalised to [-1, 1], matching the shadertoy's
-  //   clamp(n.x / (HEIGHT_AMP * 0.6), -1, 1)
-  // For fractal noise, rawN = amp * FractalNoise3.x is much smaller than 1,
-  // so a plain clamp(rawN, -1, 1) leaves fadeTarget near 0 everywhere — the erosion
-  // filter cannot distinguish peaks from valleys, breaking the drainage pattern.
-  float fadeTarget;
-  if (uNoiseType == 4) {
-    fadeTarget = clamp(rawN / max(l0.w * 0.6, 1e-6), -1.0, 1.0);
-  } else {
-    fadeTarget = clamp(rawN, -1.0, 1.0);
-  }
+  // Erosion calibration (see applyTerrain).  Fractal noise is rawN = amp * fractal:
+  // its peaks are at about 0.6 * amp (as in the shadertoy), and the erosion runs
+  // at amp = EROSION_REF_AMP, so amp is a pure vertical scale of the result.
+  // The other noise types are already in [-1, 1].
+  float amp         = max(l0.w, 1e-6);
+  float fadeRange   = uNoiseType == 4 ? 0.6 * amp : 1.0;
+  float heightScale = uNoiseType == 4 ? EROSION_REF_AMP / amp : 1.0;
 
   applyTerrain(
-    P, up, rawN, rawSlope, fadeTarget, uErosionEnabled,
+    P, up, rawN, rawSlope, fadeRange, heightScale, uErosionEnabled,
     uErosionOctaves, uErosionScale, l1.y /* strength */,
     l1.z /* gully weight */, l1.w /* detail */, uErosionLacunarity,
     l2.x /* gain */, uErosionCellScale, l2.y /* normalization */,
-    l2.z /* ridge rounding */, l2.w /* crease rounding */,
+    l2.z /* ridge rounding */, l2.w /* crease rounding */, uErosionLowering,
     uBandTexel,
     outElev, outRidge, outErosionDepth
   );

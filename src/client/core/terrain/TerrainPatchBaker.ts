@@ -186,6 +186,7 @@ export class TerrainPatchBaker {
       uErosionNormalization:  { value: 0 },
       uErosionRidgeRounding:  { value: 0 },
       uErosionCreaseRounding: { value: 0 },
+      uErosionLowering:       { value: 0 },
       uBiomeEdgeTex:          { value: null },
       uBiomeEdgeCount:        { value: 0 },
       uBiomeDefault:          { value: BIOME_STANDARD },
@@ -374,6 +375,7 @@ export class TerrainPatchBaker {
     u.uErosionNormalization.value  = params.erosionNormalization;
     u.uErosionRidgeRounding.value  = params.erosionRidgeRounding;
     u.uErosionCreaseRounding.value = params.erosionCreaseRounding;
+    u.uErosionLowering.value       = params.erosionLowering;
 
     const biomes = patch.biomes;
     u.uBiomeEdgeTex.value   = biomes.edgeTexture ?? this.emptyFloatTexture;

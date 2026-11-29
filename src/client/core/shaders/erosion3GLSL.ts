@@ -17,3 +17,4 @@ export const DEFAULT_EROSION_CELL_SCALE       = 0.7;
 export const DEFAULT_EROSION_NORMALIZATION    = 0.5;
 export const DEFAULT_EROSION_RIDGE_ROUNDING   = 0.1;
 export const DEFAULT_EROSION_CREASE_ROUNDING  = 0.0;
+export const DEFAULT_EROSION_LOWERING         = 0.0;   // 0.65 in the original filter

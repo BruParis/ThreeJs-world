@@ -53,6 +53,7 @@ uniform float uErosionCellScale;
 uniform float uErosionNormalization;
 uniform float uErosionRidgeRounding;
 uniform float uErosionCreaseRounding;
+uniform float uErosionLowering;
 // Biome transitions (km), read through paintLayer3.
 uniform float uBiomeTransitionKm;
 uniform float uBiomeEdgeNoiseKm;

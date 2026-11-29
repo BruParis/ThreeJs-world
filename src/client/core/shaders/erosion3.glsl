@@ -14,7 +14,7 @@
 //   float applyErosion3(p, up, noise, slope, fadeTarget, octaves, scale, strength,
 //                       gullyWeight, detail, lacunarity, gain,
 //                       cellScale, normalization, ridgeRounding, creaseRounding,
-//                       texelSize, out ridgeOut, out erosionDepth)
+//                       lowering, texelSize, out ridgeOut, out erosionDepth, out magnitude)
 //
 // Returns the height delta to add to the base elevation.
 // Requires hash33 / terrainBandWeight (fractalNoise3.glsl) in scope.
@@ -173,7 +173,9 @@ vec2 erosion3_ErosionFilter(
 // up             – unit surface normal of the undisplaced surface at p
 // noise          – base elevation in [0, 1]
 // slope          – surface gradient of the base elevation (tangent vec3, per terrain unit)
+// lowering       – uniform lowering, as a fraction of magnitude (0.65 in the original filter)
 // texelSize      – grid spacing the result is sampled on (terrain units); <= 0 disables fading
+// magnitude      – sum of the octave strengths: the delta is about ±magnitude at most
 // Returns the height delta to add to noise (before clamping).
 
 float applyErosion3(
@@ -193,9 +195,11 @@ float applyErosion3(
   float normalization,
   float ridgeRounding,
   float creaseRounding,
+  float lowering,
   float texelSize,
   out float ridgeOut,
-  out float erosionDepth
+  out float erosionDepth,
+  out float magnitude
 ) {
   vec4 rounding     = vec4(ridgeRounding, creaseRounding, 0.1, 2.0);
   vec4 onset        = vec4(1.25, 1.25, 2.8, 1.5);
@@ -218,7 +222,6 @@ float applyErosion3(
   // Range [-1, 1]: negative in eroded gullies, positive on deposited ridges.
   erosionDepth = (h.y > 0.0) ? clamp(h.x / h.y, -1.0, 1.0) : 0.0;
 
-  // Height offset: pull terrain down slightly by a fixed -0.65 bias.
-  float offset = -0.65 * h.y;
-  return h.x + offset;
+  magnitude = h.y;
+  return h.x - lowering * h.y;
 }

@@ -211,6 +211,7 @@ export function addErosionSection(folder: FolderApi, ctx: GUIContext): void {
     normalization:  P.erosionNormalization,
     ridgeRounding:  P.erosionRidgeRounding,
     creaseRounding: P.erosionCreaseRounding,
+    lowering:       P.erosionLowering,
   };
 
   folder.addBinding(e, 'enabled', { label: 'Enabled' })
@@ -226,6 +227,8 @@ export function addErosionSection(folder: FolderApi, ctx: GUIContext): void {
     .on('change', ({ value }) => { P.erosionLacunarity = value; upd.elevation(); });
   pattern.addBinding(e, 'cellScale',  { label: 'Cell Scale', min: 0.2,  max: 2.0, step: 0.05 })
     .on('change', ({ value }) => { P.erosionCellScale = value; upd.elevation(); });
+  pattern.addBinding(e, 'lowering',   { label: 'Lowering',   min: 0.0,  max: 1.0, step: 0.05 })
+    .on('change', ({ value }) => { P.erosionLowering = value; upd.elevation(); });
 
   // ── Paintable ─────────────────────────────────────────────────────────────
   const paintFolder = folder.addFolder({ title: 'Paintable', expanded: true });

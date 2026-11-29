@@ -32,6 +32,7 @@ import {
   DEFAULT_EROSION_NORMALIZATION,
   DEFAULT_EROSION_RIDGE_ROUNDING,
   DEFAULT_EROSION_CREASE_ROUNDING,
+  DEFAULT_EROSION_LOWERING,
 } from '@core/shaders/erosion3GLSL';
 import {
   DEFAULT_TREE_ELEV_MAX,
@@ -115,7 +116,7 @@ export class TerrainParams {
   // ── Elevation ───────────────────────────────────────────────────────────────
   gaussianParams: GaussianParams = { sigma: 0.4, amplitude: 1.0 };
   noiseParams: NoiseParams = { seed: 42, scale: 2.0, octaves: 4, persistence: 0.5, lacunarity: 2.0 };
-  fractalNoiseParams: FractalNoiseParams = { freq: 3.0, octaves: 3, lacunarity: 2.0, gain: 0.1, amp: 0.125 };
+  fractalNoiseParams: FractalNoiseParams = { freq: 3.0, octaves: 3, lacunarity: 2.0, gain: 0.1, amp: 0.33 };
   noiseType = NOISE_TYPE_FRACTAL;
 
   /** Uniform shift applied to the elevation before the sea-level test. */
@@ -152,6 +153,7 @@ export class TerrainParams {
   erosionNormalization  = DEFAULT_EROSION_NORMALIZATION;
   erosionRidgeRounding  = DEFAULT_EROSION_RIDGE_ROUNDING;
   erosionCreaseRounding = DEFAULT_EROSION_CREASE_ROUNDING;
+  erosionLowering       = DEFAULT_EROSION_LOWERING;
 
   // ── Colors ──────────────────────────────────────────────────────────────────
   terrainColors: TerrainColorState = { ...DEFAULT_TERRAIN_COLORS };

@@ -2,14 +2,17 @@
 //
 // Steps:
 //   1. Range normalisation: raw noise [-1, 1] → elevation [0, 1]
-//   2. Optional hydraulic erosion (applyErosion3 from erosion3.glsl)
+//   2. Optional hydraulic erosion (applyErosion3 from erosion3.glsl), rescaled so
+//      that the eroded terrain keeps the range of the noise
 //
 // Exposes:
-//   void applyTerrain(p, up, rawNoise, rawSlope, fadeTarget, erosion params…,
+//   void applyTerrain(p, up, rawNoise, rawSlope, fadeRange, heightScale, erosion params…,
 //                     texelSize, out outElev, out outRidge, out outErosionDepth)
 //
 // The position p is 3D (a point on the planet, in terrain units) and rawSlope is
 // the surface gradient of rawNoise at p (a vec3 tangent to the surface).
+// fadeRange:   rawNoise at which the erosion fade target reaches ±1 (≈ noise peaks).
+// heightScale: factor bringing the noise to the height scale the filter is tuned for.
 //
 // Note: TerrainSample is NOT used as a function parameter type — many WebGL2
 // drivers reject struct types in `in`/`out`/`inout` parameter positions.
@@ -23,7 +26,8 @@ void applyTerrain(
   vec3  up,
   float rawNoise,
   vec3  rawSlope,
-  float fadeTarget,
+  float fadeRange,
+  float heightScale,
   int   erosionEnabled,
   int   erosionOctaves,
   float erosionScale,
@@ -36,6 +40,7 @@ void applyTerrain(
   float erosionNormalization,
   float erosionRidgeRounding,
   float erosionCreaseRounding,
+  float erosionLowering,
   float texelSize,
   out float outElev,
   out float outRidge,
@@ -48,18 +53,27 @@ void applyTerrain(
   float elev = rawNoise * 0.5 + 0.5;
 
   // Step 2: hydraulic erosion (optional).
-  // rawSlope is in [-1, 1] space; divide by 2 to match [0, 1] elevation scale.
   if (erosionEnabled == 1) {
-    elev += applyErosion3(
-      p, up, elev, rawSlope * 0.5, fadeTarget,
+    // The filter runs on the relief scaled by k (it has fixed slope thresholds).
+    float k = heightScale;
+    float r = rawNoise * 0.5 * k;            // height above 0.5
+    float fadeTarget = clamp(rawNoise / fadeRange, -1.0, 1.0);
+    float magnitude;
+    float delta = applyErosion3(
+      p, up, r + 0.5, rawSlope * 0.5 * k, fadeTarget,
       erosionOctaves, erosionScale, erosionStrength,
       erosionGullyWeight, erosionDetail, erosionLacunarity,
       erosionGain, erosionCellScale, erosionNormalization,
-      erosionRidgeRounding, erosionCreaseRounding,
+      erosionRidgeRounding, erosionCreaseRounding, erosionLowering,
       texelSize,
-      outRidge, outErosionDepth
+      outRidge, outErosionDepth, magnitude
     );
-    elev = clamp(elev, 0.0, 1.0);
+    // On flat ground the filter adds fadeTarget * magnitude, which stretches the
+    // relief by 1 + magnitude / H (H = height where fadeTarget reaches 1).
+    // Undo that stretch so the result keeps the noise range, then undo k.
+    float H = 0.5 * fadeRange * k;
+    float s = H / (H + magnitude);
+    elev = clamp(0.5 + (r + delta) * s / k, 0.0, 1.0);
   }
 
   outElev = elev;
