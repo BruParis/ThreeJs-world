@@ -38,6 +38,7 @@ import {
 import {
   DEFAULT_TREE_ELEV_MAX,
   DEFAULT_TREE_ELEV_MIN,
+  DEFAULT_TREE_COAST_MARGIN,
   DEFAULT_TREE_SLOPE_MIN,
   DEFAULT_TREE_RIDGE_MIN,
   DEFAULT_TREE_NOISE_FREQ,
@@ -165,6 +166,7 @@ export class TerrainParams {
   treeEnabled      = true;
   treeElevMax      = DEFAULT_TREE_ELEV_MAX;
   treeElevMin      = DEFAULT_TREE_ELEV_MIN;
+  treeCoastMargin  = DEFAULT_TREE_COAST_MARGIN;
   treeSlopeMin     = DEFAULT_TREE_SLOPE_MIN;
   treeRidgeMin     = DEFAULT_TREE_RIDGE_MIN;
   treeNoiseFreq    = DEFAULT_TREE_NOISE_FREQ;

@@ -49,6 +49,7 @@ export function addVegetationSection(folder: FolderApi, ctx: GUIContext): void {
     enabled:      P.treeEnabled,
     elevTop:      P.treeElevMax,
     fadeWidth:    P.treeElevMax - P.treeElevMin,
+    coastMargin:  P.treeCoastMargin,
     // Exposed as "max slope" (0=flat, 0.5=moderate steepness).
     // Internally stored as normalY minimum (flat=1, cliff=0), so inverted.
     maxSlope:     1.0 - P.treeSlopeMin,
@@ -73,6 +74,9 @@ export function addVegetationSection(folder: FolderApi, ctx: GUIContext): void {
   trees.addBinding(t, 'elevTop',   { label: 'Elev. Top',   min: 0.45,  max: 0.56, step: 0.005 }).on('change', applyElev);
   // fadeWidth: width of the smoothstep transition zone below elevTop.
   trees.addBinding(t, 'fadeWidth', { label: 'Elev. Fade',  min: 0.005, max: 0.08, step: 0.005 }).on('change', applyElev);
+  // coastMargin: no trees within this elevation above sea level.
+  trees.addBinding(t, 'coastMargin', { label: 'Coast Margin', min: 0.0, max: 0.08, step: 0.005 })
+    .on('change', ({ value }) => { P.treeCoastMargin = value; upd.trees(); });
   // maxSlope: 0 = only flat terrain, 0.5 = up to ~60° slope.
   trees.addBinding(t, 'maxSlope',  { label: 'Max Slope',   min: 0.0,   max: 0.5,  step: 0.01 })
     .on('change', ({ value }) => { P.treeSlopeMin = 1.0 - value; upd.trees(); });

@@ -26,6 +26,7 @@
 uniform int   uTreeEnabled;
 uniform float uTreeElevMax;
 uniform float uTreeElevMin;
+uniform float uTreeCoastMargin;
 uniform float uTreeSlopeMin;
 uniform float uTreeRidgeMin;
 uniform float uTreeNoiseFreq;
@@ -39,6 +40,8 @@ float _treesAmount(float height, float normalY, float ridgeMap) {
     return ((
         // Elevation gate: trees only in the grass/low-land zone.
         smoothstep(uTreeElevMax, uTreeElevMin, height + 0.01)
+        // Coast gate: no trees within uTreeCoastMargin above sea level.
+        * smoothstep(uSeaLevel + 0.5 * uTreeCoastMargin, uSeaLevel + uTreeCoastMargin, height)
         // Slope gate: trees on reasonably flat surfaces, absent on cliffs.
         * smoothstep(uTreeSlopeMin, 1.0, normalY)
         // Ridge gate: suppress trees along erosion ridges / gullies.

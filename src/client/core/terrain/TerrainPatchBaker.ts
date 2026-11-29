@@ -229,6 +229,7 @@ export class TerrainPatchBaker {
       uTreeEnabled:   { value: 0 },
       uTreeElevMax:   { value: 0 },
       uTreeElevMin:   { value: 0 },
+      uTreeCoastMargin: { value: 0 },
       uTreeSlopeMin:  { value: 0 },
       uTreeRidgeMin:  { value: 0 },
       uTreeNoiseFreq: { value: 1 },
@@ -426,6 +427,7 @@ export class TerrainPatchBaker {
     u.uTreeEnabled.value   = params.treeEnabled ? 1 : 0;
     u.uTreeElevMax.value   = params.treeElevMax;
     u.uTreeElevMin.value   = params.treeElevMin;
+    u.uTreeCoastMargin.value = params.treeCoastMargin;
     u.uTreeSlopeMin.value  = params.treeSlopeMin;
     u.uTreeRidgeMin.value  = params.treeRidgeMin;
     u.uTreeNoiseFreq.value = params.treeNoiseFreq;
