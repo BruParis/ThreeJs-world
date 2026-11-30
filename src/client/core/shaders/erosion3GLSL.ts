@@ -18,5 +18,5 @@ export const DEFAULT_EROSION_NORMALIZATION    = 0.5;
 export const DEFAULT_EROSION_RIDGE_ROUNDING   = 0.1;
 export const DEFAULT_EROSION_CREASE_ROUNDING  = 0.0;
 export const DEFAULT_EROSION_LOWERING         = 0.0;   // 0.65 in the original filter
-// Real terrain slope (degrees) from which the erosion is full.
-export const DEFAULT_EROSION_MIN_SLOPE_DEG    = 0.7;
+// Real terrain slope (degrees) from which the gullies are full.
+export const DEFAULT_GULLY_MIN_SLOPE_DEG      = 0.7;

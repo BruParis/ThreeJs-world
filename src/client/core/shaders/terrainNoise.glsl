@@ -173,13 +173,12 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
   float fadeRange   = uNoiseType == 4 ? 0.6 * amp : 1.0;
   float heightScale = uNoiseType == 4 ? EROSION_TUNED_AMP / amp : 1.0;
 
-  // The erosion is full from a minimum real (unexaggerated) slope of the terrain;
-  // it fades out just below, so that flat land gets none.
-  float realSlope     = length(rawSlope) * uErosionSlopeScale;
-  float erosionWeight = smoothstep(0.7 * uErosionMinSlope, uErosionMinSlope, realSlope);
+  // No gullies below a minimum real (unexaggerated) slope of the terrain.
+  float realSlope = length(rawSlope) * uRealSlopeScale;
+  float gullyMask = smoothstep(0.7 * uGullyMinSlope, uGullyMinSlope, realSlope);
 
   applyTerrain(
-    P, up, rawN, rawSlope, NOISE_MEAN_ELEVATION, fadeRange, heightScale, erosionWeight,
+    P, up, rawN, rawSlope, NOISE_MEAN_ELEVATION, fadeRange, heightScale, gullyMask,
     uErosionEnabled,
     uErosionOctaves, uErosionScale, l1.y /* strength */,
     l1.z /* gully weight */, l1.w /* detail */, uErosionLacunarity,

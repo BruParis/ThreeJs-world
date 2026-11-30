@@ -187,8 +187,8 @@ export class TerrainPatchBaker {
       uErosionRidgeRounding:  { value: 0 },
       uErosionCreaseRounding: { value: 0 },
       uErosionLowering:       { value: 0 },
-      uErosionSlopeScale:     { value: 0 },
-      uErosionMinSlope:       { value: 0 },
+      uRealSlopeScale:        { value: 0 },
+      uGullyMinSlope:         { value: 0 },
       uBiomeEdgeTex:          { value: null },
       uBiomeEdgeCount:        { value: 0 },
       uBiomeDefault:          { value: BIOME_STANDARD },
@@ -380,8 +380,8 @@ export class TerrainPatchBaker {
     u.uErosionCreaseRounding.value = params.erosionCreaseRounding;
     u.uErosionLowering.value       = params.erosionLowering;
     // tan(real slope) per unit of raw noise slope: elevation = raw / 2, relief in km.
-    u.uErosionSlopeScale.value     = 0.5 * params.elevationAmplitudeKm / params.kmPerUnit;
-    u.uErosionMinSlope.value       = Math.tan(params.erosionMinSlopeDeg * Math.PI / 180);
+    u.uRealSlopeScale.value        = 0.5 * params.elevationAmplitudeKm / params.kmPerUnit;
+    u.uGullyMinSlope.value         = Math.tan(params.gullyMinSlopeDeg * Math.PI / 180);
 
     const biomes = patch.biomes;
     u.uBiomeEdgeTex.value   = biomes.edgeTexture ?? this.emptyFloatTexture;
