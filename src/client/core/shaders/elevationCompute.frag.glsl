@@ -16,6 +16,7 @@
 //   location 2 — base elevation texture
 //     R = effective base elevation: the blended base level through the biome
 //         profile (coast ramp, ocean floor), i.e. the terrain without noise
+//     G = effective noise amp: Amp (painted or panel) × blended biome amp scale
 //
 // Biomes (see biome.glsl): the noise elevation is blended with the per-biome
 // parameters across the biome boundaries of the patch.
@@ -95,17 +96,17 @@ void main() {
   terrainTangentBasis(up, t1, t2);
   float h = max(uTexelSize, 1e-6);
 
-  // Biome boundary query first: the blended base level feeds the noise.
+  // Biome boundary query first: the blended base level and amp scale feed the noise.
   int   own[5];
-  float coast[5], W[5], level[5];
-  vec4  dist[5];
+  float coast[5], W[5], level[5], ampScale[5];
   for (int k = 0; k < 5 + uLoopGuard; k++) {
     float s   = (k == 1 || k == 3) ? -1.0 : 1.0;
     vec3  off = k == 0 ? vec3(0.0) : (k < 3 ? t1 : t2) * (s * h);
-    int bo; float bc, bw; vec4 bd;
+    int bo; float bc, bw; float bd[BIOME_MAX];
     biomeLocate(normalize(P + off), bo, bc, bw, bd);
-    own[k] = bo; coast[k] = bc; W[k] = bw; dist[k] = bd;
-    level[k] = biomeBaseLevel(bo, bw, bd);
+    own[k] = bo; coast[k] = bc; W[k] = bw;
+    level[k]    = biomeBlend(uBiomeBaseLevel, bo, bw, bd);
+    ampScale[k] = biomeBlend(uBiomeAmpScale,  bo, bw, bd);
   }
   vec3 levelSlope = (t1 * (level[2] - level[1]) + t2 * (level[4] - level[3])) / (2.0 * h);
 
@@ -116,8 +117,8 @@ void main() {
     float s   = (k == 1 || k == 3) ? -1.0 : 1.0;
     vec3  off = k == 0 ? vec3(0.0) : (k < 3 ? t1 : t2) * (s * h);
     float e, r, ed, bn, b, rl, ow;
-    computeElevation(P + off, up, level[k], levelSlope, e, r, ed, bn);
-    biomeSample(own[k], coast[k], W[k], dist[k], e, b, rl, ow);
+    computeElevation(P + off, up, level[k], levelSlope, ampScale[k], e, r, ed, bn);
+    biomeSample(own[k], coast[k], W[k], e, b, rl, ow);
     if (k == 0) {
       rawElev = b; ridge = r; erosionDepth = ed; baseNoise = bn;
       relief = rl; oceanWeight = ow;
@@ -133,6 +134,6 @@ void main() {
   fragAttr  = vec4(ridge * relief, erosionDepth * relief * 0.5 + 0.5, oceanWeight, baseNoise);
 
   float baseElev, baseRelief, baseOcean;
-  biomeSample(own[0], coast[0], W[0], dist[0], level[0], baseElev, baseRelief, baseOcean);
-  fragBase = vec4(baseElev, 0.0, 0.0, 1.0);
+  biomeSample(own[0], coast[0], W[0], level[0], baseElev, baseRelief, baseOcean);
+  fragBase = vec4(baseElev, paintLayer0(P).w * ampScale[0], 0.0, 1.0);
 }

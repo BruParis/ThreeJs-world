@@ -1,7 +1,8 @@
 /**
  * Biome boundaries of World-tab LOD patches, derived from the tectonic tiles.
  *
- * A tile's biome comes from its plate (oceanic plate → ocean biome).  For a
+ * A tile's biome comes from its geological type (oceanic crust → ocean biome,
+ * orogens → one biome per intensity).  For a
  * patch, the boundaries are the tile edges separating two biomes, taken from
  * the tiles overlapping the patch plus enough rings of neighbours to cover the
  * transition width and the boundary noise: every boundary that can influence
@@ -13,7 +14,21 @@ import * as THREE from 'three';
 import { QuadrantSpec } from '@core/quadtree';
 import { CubeFace } from '@core/geometry/SphereProjection';
 import {
+  BIOME_ANCIENT_OROGEN,
+  BIOME_BASIN,
+  BIOME_EXTENDED_CRUST,
+  BIOME_FOLD_AND_THRUST,
+  BIOME_IGNEOUS_PROVINCE,
+  BIOME_MAGMATIC,
   BIOME_OCEAN,
+  BIOME_OCEANIC_PLATEAU,
+  BIOME_OCEANIC_RIDGE,
+  BIOME_OROGEN_HIGH,
+  BIOME_OROGEN_LOW,
+  BIOME_OROGEN_MODERATE,
+  BIOME_OROGEN_VERY_HIGH,
+  BIOME_PLATFORM,
+  BIOME_SHIELD,
   BIOME_STANDARD,
   pushBoundaryEdge,
   type BiomeBoundaryEdge,
@@ -22,15 +37,43 @@ import {
 import { BIOME_EDGE_NOISE_KM_RANGE, BIOME_TRANSITION_KM_RANGE } from '../../../shared/terrain/TerrainParams';
 import { WORLD_RADIUS_KM } from '../../../shared/world/World';
 import { TileQuadTree } from '../tectonics/TileQuadTree';
-import { PlateCategory, Tile, TectonicSystem } from '../tectonics/data/Plate';
+import { GeologicalIntensity, GeologicalType, Tile, TectonicSystem } from '../tectonics/data/Plate';
 import type { Halfedge } from '@core/halfedge/Halfedge';
 
 /** Upper bound on the neighbour rings added around a patch. */
 const MAX_RINGS = 6;
 
-/** Biome of a tile. */
+/** Biome of each geological type (orogens: see OROGEN_BIOMES). */
+const GEOLOGY_BIOMES: Record<GeologicalType, number> = {
+  [GeologicalType.UNKNOWN]:          BIOME_STANDARD,
+  [GeologicalType.SHIELD]:           BIOME_SHIELD,
+  [GeologicalType.PLATFORM]:         BIOME_PLATFORM,
+  [GeologicalType.OROGEN]:           BIOME_OROGEN_LOW,
+  [GeologicalType.ANCIENT_OROGEN]:   BIOME_ANCIENT_OROGEN,
+  [GeologicalType.FOLD_AND_THRUST]:  BIOME_FOLD_AND_THRUST,
+  [GeologicalType.BASIN]:            BIOME_BASIN,
+  [GeologicalType.MAGMATIC]:         BIOME_MAGMATIC,
+  [GeologicalType.EXTENDED_CRUST]:   BIOME_EXTENDED_CRUST,
+  [GeologicalType.IGNEOUS_PROVINCE]: BIOME_IGNEOUS_PROVINCE,
+  [GeologicalType.OCEANIC_CRUST]:    BIOME_OCEAN,
+  [GeologicalType.OCEANIC_RIDGE]:    BIOME_OCEANIC_RIDGE,
+  [GeologicalType.OCEANIC_PLATEAU]:  BIOME_OCEANIC_PLATEAU,
+};
+
+/** Biome of an orogen tile, by the intensity assigned to it. */
+const OROGEN_BIOMES: Record<GeologicalIntensity, number> = {
+  [GeologicalIntensity.NONE]:      BIOME_OROGEN_LOW,
+  [GeologicalIntensity.VERY_LOW]:  BIOME_OROGEN_LOW,
+  [GeologicalIntensity.LOW]:       BIOME_OROGEN_LOW,
+  [GeologicalIntensity.MODERATE]:  BIOME_OROGEN_MODERATE,
+  [GeologicalIntensity.HIGH]:      BIOME_OROGEN_HIGH,
+  [GeologicalIntensity.VERY_HIGH]: BIOME_OROGEN_VERY_HIGH,
+};
+
+/** Biome of a tile: its geological type (only oceanic crust is ocean). */
 export function tileBiome(tile: Tile): number {
-  return tile.hasPlate && tile.plate.category === PlateCategory.OCEANIC ? BIOME_OCEAN : BIOME_STANDARD;
+  if (tile.geologicalType === GeologicalType.OROGEN) return OROGEN_BIOMES[tile.geologicalIntensity];
+  return GEOLOGY_BIOMES[tile.geologicalType];
 }
 
 /**

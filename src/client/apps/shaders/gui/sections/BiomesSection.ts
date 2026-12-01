@@ -18,8 +18,8 @@ import { addGroundSection, addVegetationSection, addWaterSection } from './Surfa
 import type { GUIContext } from '../GUIContext';
 import { attachPaintIcon } from '../PaintIcon';
 import {
-  BIOME_BASE_LEVEL_RANGE,
   BIOME_EDGE_LAMBDA_KM_RANGE,
+  BIOME_LAND_PARAMS,
   BIOME_EDGE_NOISE_KM_RANGE,
   BIOME_TRANSITION_KM_RANGE,
 } from '../../../../shared/terrain/TerrainParams';
@@ -91,10 +91,12 @@ export function addBiomesSection(pane: Pane, ctx: GUIContext, biomes: BiomeGUICo
       f.addBinding(biomeState, 'oceanDepth', { label: 'Floor depth', min: 0.0, max: 0.35, step: 0.005 })
         .on('change', ({ value }) => { P.oceanFloorDepth = value; upd.elevation(); });
     } else {
-      const key = `level${id}`;
-      biomeState[key] = P.biomeBaseLevel[id];
-      f.addBinding(biomeState, key, { label: 'Base level', ...BIOME_BASE_LEVEL_RANGE, step: 0.005 })
-        .on('change', ({ value }) => { P.biomeBaseLevel[id] = value; upd.elevation(); });
+      for (const param of BIOME_LAND_PARAMS) {
+        const key = `${param.key}${id}`;
+        biomeState[key] = P[param.key][id];
+        f.addBinding(biomeState, key, { label: param.label, ...param.range, step: param.step })
+          .on('change', ({ value }) => { P[param.key][id] = value; upd.elevation(); });
+      }
     }
   }
 

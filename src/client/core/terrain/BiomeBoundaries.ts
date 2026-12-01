@@ -21,27 +21,68 @@
 import * as THREE from 'three';
 
 // ── Biome ids ──────────────────────────────────────────────────────────────────
-// Must stay below BIOME_MAX (biome.glsl packs per-biome values in vec4s).
+// One per geological type of the World-tab tiles (orogens: one per intensity).
+// Only the ocean (oceanic crust) is below sea level.  Must stay below BIOME_MAX.
 
-export const BIOME_STANDARD = 0;
-export const BIOME_OCEAN    = 1;
-/** Land at a higher base level (e.g. orogens). */
-export const BIOME_HIGHLAND = 2;
+/** Land with no geological type. */
+export const BIOME_STANDARD         = 0;
+/** Oceanic crust: the only ocean biome (flat floor). */
+export const BIOME_OCEAN            = 1;
+export const BIOME_SHIELD           = 2;
+export const BIOME_PLATFORM         = 3;
+export const BIOME_ANCIENT_OROGEN   = 4;
+export const BIOME_FOLD_AND_THRUST  = 5;
+export const BIOME_BASIN            = 6;
+export const BIOME_MAGMATIC         = 7;
+export const BIOME_EXTENDED_CRUST   = 8;
+export const BIOME_IGNEOUS_PROVINCE = 9;
+export const BIOME_OCEANIC_RIDGE    = 10;
+export const BIOME_OCEANIC_PLATEAU  = 11;
+export const BIOME_OROGEN_LOW       = 12;
+export const BIOME_OROGEN_MODERATE  = 13;
+export const BIOME_OROGEN_HIGH      = 14;
+export const BIOME_OROGEN_VERY_HIGH = 15;
 
 /** Maximum number of biome ids the shader handles. */
-export const BIOME_MAX = 4;
+export const BIOME_MAX = 16;
 
 export const BIOME_NAMES: Record<number, string> = {
-  [BIOME_STANDARD]: 'Standard',
-  [BIOME_OCEAN]:    'Ocean',
-  [BIOME_HIGHLAND]: 'Highland',
+  [BIOME_STANDARD]:         'Standard',
+  [BIOME_OCEAN]:            'Oceanic crust',
+  [BIOME_SHIELD]:           'Shield',
+  [BIOME_PLATFORM]:         'Platform',
+  [BIOME_ANCIENT_OROGEN]:   'Ancient orogen',
+  [BIOME_FOLD_AND_THRUST]:  'Fold and thrust',
+  [BIOME_BASIN]:            'Basin',
+  [BIOME_MAGMATIC]:         'Magmatic',
+  [BIOME_EXTENDED_CRUST]:   'Extended crust',
+  [BIOME_IGNEOUS_PROVINCE]: 'Igneous province',
+  [BIOME_OCEANIC_RIDGE]:    'Oceanic ridge',
+  [BIOME_OCEANIC_PLATEAU]:  'Oceanic plateau',
+  [BIOME_OROGEN_LOW]:       'Orogen (low)',
+  [BIOME_OROGEN_MODERATE]:  'Orogen (moderate)',
+  [BIOME_OROGEN_HIGH]:      'Orogen (high)',
+  [BIOME_OROGEN_VERY_HIGH]: 'Orogen (very high)',
 };
 
 /** Display colors (debug view, editor overlay), RGB in [0, 1]. */
 export const BIOME_COLORS: Record<number, [number, number, number]> = {
-  [BIOME_STANDARD]: [0.35, 0.60, 0.20],
-  [BIOME_OCEAN]:    [0.10, 0.25, 0.75],
-  [BIOME_HIGHLAND]: [0.60, 0.45, 0.30],
+  [BIOME_STANDARD]:         [0.35, 0.60, 0.20],
+  [BIOME_OCEAN]:            [0.10, 0.25, 0.75],
+  [BIOME_SHIELD]:           [1.00, 0.60, 0.20],
+  [BIOME_PLATFORM]:         [1.00, 0.60, 0.80],
+  [BIOME_ANCIENT_OROGEN]:   [0.10, 0.50, 0.50],
+  [BIOME_FOLD_AND_THRUST]:  [0.30, 0.70, 0.40],
+  [BIOME_BASIN]:            [0.60, 0.60, 0.90],
+  [BIOME_MAGMATIC]:         [0.80, 0.30, 0.20],
+  [BIOME_EXTENDED_CRUST]:   [0.60, 0.40, 0.60],
+  [BIOME_IGNEOUS_PROVINCE]: [0.60, 0.20, 0.80],
+  [BIOME_OCEANIC_RIDGE]:    [0.40, 0.80, 0.90],
+  [BIOME_OCEANIC_PLATEAU]:  [0.30, 0.45, 0.70],
+  [BIOME_OROGEN_LOW]:       [0.70, 1.00, 1.00],
+  [BIOME_OROGEN_MODERATE]:  [0.40, 0.90, 0.95],
+  [BIOME_OROGEN_HIGH]:      [0.15, 0.75, 0.90],
+  [BIOME_OROGEN_VERY_HIGH]: [0.95, 0.95, 0.95],
 };
 
 // ── Boundary description ───────────────────────────────────────────────────────

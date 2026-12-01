@@ -23,8 +23,9 @@ import { createTerrainColorUniforms, syncTerrainColorUniforms, DRAINAGE_WIDTH } 
 import { createTreeUniforms, syncTreeUniforms, TERRAIN_GRASS_HEIGHT } from '@core/shaders/treeGLSL';
 import { createDetailNoiseUniforms, syncDetailNoiseUniforms } from '@core/shaders/detailNoiseGLSL';
 import { createTerrainVertexUniforms, syncTerrainVertexUniforms } from '@core/shaders/terrainVertexGLSL';
-import { BIOME_COLORS, BIOME_STANDARD, BIOME_OCEAN } from '@core/terrain/BiomeBoundaries';
-import type { TerrainParams } from '../../shared/terrain/TerrainParams';
+import { BIOME_COLORS, BIOME_MAX, BIOME_STANDARD, BIOME_OCEAN } from '@core/terrain/BiomeBoundaries';
+import { TERRAIN_DEBUG_BASE_AMPLITUDE, TERRAIN_DEBUG_BASE_ELEVATION } from '@core/shaders/terrainSampleGLSL';
+import { biomeArray, type BiomeValues, type TerrainParams } from '../../shared/terrain/TerrainParams';
 import type { BakedPatch } from './TerrainPatchBaker';
 
 /**
@@ -60,22 +61,43 @@ const TERRAIN_DEFINES: Record<string, string> = {
   DRAINAGE_WIDTH:       DRAINAGE_WIDTH.toFixed(2),
   BIOME_COLOR_STANDARD: glslVec3(BIOME_COLORS[BIOME_STANDARD]),
   BIOME_COLOR_OCEAN:    glslVec3(BIOME_COLORS[BIOME_OCEAN]),
+  BIOME_MAX:            String(BIOME_MAX),
 };
 
-/** Contour spacing of the base elevation view, km. */
-const BASE_CONTOUR_KM = 0.1;
-
 /**
- * Colour stops of the base elevation view, sorted by level (raw elevation, as
- * baked): the ocean floor and each land biome base level, in its biome colour.
+ * A per-biome parameter view: shows one channel of the biome parameter texture
+ * (elevationTarget.textures[2]) as a colour ramp through the biome values, each
+ * in its biome colour, with a contour every contourStep.
  */
-function baseElevationRamp(params: TerrainParams): { level: number; color: [number, number, number] }[] {
-  const elev  = params.biomeElevationParams();
-  const stops = [{ level: elev.base[BIOME_OCEAN], color: BIOME_COLORS[BIOME_OCEAN] }];
-  for (const [id, level] of Object.entries(params.biomeBaseLevel)) {
-    stops.push({ level, color: BIOME_COLORS[Number(id)] });
-  }
-  return stops.sort((a, b) => a.level - b.level).slice(0, 4);
+interface BiomeRampView {
+  channel:     number;        // channel of the biome parameter texture
+  values:      BiomeValues;   // per-biome values, ocean included (the ramp stops)
+  contourStep: number;
+}
+
+/** The per-biome parameter views, by debug mode (TERRAIN_DEBUG_*). */
+const BIOME_RAMP_VIEWS: Record<number, (p: TerrainParams) => BiomeRampView> = {
+  // Base elevation (raw elevation, as baked): ocean floor + land base levels, contour every 100 m.
+  [TERRAIN_DEBUG_BASE_ELEVATION]: (p) => ({
+    channel:     0,
+    values:      { ...p.biomeBaseLevel, [BIOME_OCEAN]: p.biomeElevationParams().oceanFloor },
+    contourStep: 0.1 / p.elevationAmplitudeKm,
+  }),
+  // Effective noise amp (Amp × amp scale): ocean 0, contour every 0.05.
+  [TERRAIN_DEBUG_BASE_AMPLITUDE]: (p) => ({
+    channel:     1,
+    values:      Object.fromEntries(biomeArray(p.biomeAmpScale, 0).map((s, id) => [id, p.fractalNoiseParams.amp * s])),
+    contourStep: 0.05,
+  }),
+};
+
+/** Ramp stops (sorted): the values of the biomes that have a colour, in their colours. */
+function biomeRamp(values: BiomeValues): { level: number; color: [number, number, number] }[] {
+  return Object.entries(values)
+    .filter(([id]) => BIOME_COLORS[Number(id)] !== undefined)
+    .map(([id, level]) => ({ level, color: BIOME_COLORS[Number(id)] }))
+    .sort((a, b) => a.level - b.level)
+    .slice(0, BIOME_MAX);
 }
 
 export class TerrainMaterial {
@@ -103,14 +125,15 @@ export class TerrainMaterial {
       ...createTerrainColorUniforms(params.terrainColors),
       // Attribute texture — produced by the elevation pass.
       uAttrTex:      { value: null },
-      // Base elevation texture — produced by the elevation pass (debug view).
+      // Biome parameter texture — produced by the elevation pass (debug views).
       uBaseElevTex:  { value: null },
-      // Colour ramp of the base elevation view (see baseElevationRamp).
-      uBaseRampCount:   { value: 0 },
-      uBaseRampLevel:   { value: [0, 0, 0, 0] },
-      uBaseRampColor:   { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
+      // Per-biome parameter view (see BIOME_RAMP_VIEWS); channel -1 = off.
+      uRampChannel:     { value: -1 },
+      uRampCount:       { value: 0 },
+      uRampLevel:       { value: new Array<number>(BIOME_MAX).fill(0) },
+      uRampColor:       { value: Array.from({ length: BIOME_MAX }, () => new THREE.Vector3()) },
+      uRampContourStep: { value: 1 },
       uBaseSeaRaw:      { value: 0 },
-      uBaseContourStep: { value: 0.01 },
       // Bump textures — produced by the bump pass.
       uBumpWaterTex: { value: null },
       uBumpTreeTex:  { value: null },
@@ -170,14 +193,18 @@ export class TerrainMaterial {
 
     u.uAttrTex.value      = this.patch.elevationTarget.textures[1];
     u.uBaseElevTex.value  = this.patch.elevationTarget.textures[2];
-    const ramp = baseElevationRamp(params);
-    u.uBaseRampCount.value = ramp.length;
-    ramp.forEach((stop, i) => {
-      (u.uBaseRampLevel.value as number[])[i] = stop.level;
-      (u.uBaseRampColor.value as THREE.Vector3[])[i].fromArray(stop.color);
-    });
-    u.uBaseSeaRaw.value      = params.seaLevel - params.elevationOffset;
-    u.uBaseContourStep.value = BASE_CONTOUR_KM / params.elevationAmplitudeKm;
+    u.uBaseSeaRaw.value   = params.seaLevel - params.elevationOffset;
+    const view = BIOME_RAMP_VIEWS[u.uDebugMode.value as number]?.(params);
+    u.uRampChannel.value = view ? view.channel : -1;
+    if (view) {
+      const ramp = biomeRamp(view.values);
+      u.uRampCount.value       = ramp.length;
+      u.uRampContourStep.value = view.contourStep;
+      ramp.forEach((stop, i) => {
+        (u.uRampLevel.value as number[])[i] = stop.level;
+        (u.uRampColor.value as THREE.Vector3[])[i].fromArray(stop.color);
+      });
+    }
     u.uBumpWaterTex.value = this.patch.bumpTarget.textures[0];
     u.uBumpTreeTex.value  = this.patch.bumpTarget.textures[1];
   }

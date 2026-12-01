@@ -202,9 +202,9 @@ export class TerrainPatchBaker {
         BIOME_TRANSITION_KM_RANGE.min, BIOME_EDGE_NOISE_KM_RANGE.min, BIOME_EDGE_LAMBDA_KM_RANGE.min) },
       uBiomeParamMax:         { value: new THREE.Vector3(
         BIOME_TRANSITION_KM_RANGE.max, BIOME_EDGE_NOISE_KM_RANGE.max, BIOME_EDGE_LAMBDA_KM_RANGE.max) },
-      uBiomeElevBase:         { value: new THREE.Vector4() },
-      uBiomeElevScale:        { value: new THREE.Vector4(1, 1, 1, 1) },
-      uBiomeBaseLevel:        { value: new THREE.Vector4() },
+      uBiomeOceanFloor:       { value: 0 },
+      uBiomeBaseLevel:        { value: new Array<number>(BIOME_MAX).fill(0) },
+      uBiomeAmpScale:         { value: new Array<number>(BIOME_MAX).fill(1) },
       uBiomeSeaRaw:           { value: 0 },
       uPaintEnabled:          { value: 0 },
       uPaintTex0:             { value: null },
@@ -394,9 +394,9 @@ export class TerrainPatchBaker {
     u.uBiomeKmPerUnit.value = params.kmPerUnit;
     u.uBiomeParamNoise.value = this.biomeParamsFromNoise ? 1 : 0;
     const elev = params.biomeElevationParams();
-    (u.uBiomeElevBase.value  as THREE.Vector4).fromArray(elev.base);
-    (u.uBiomeElevScale.value as THREE.Vector4).fromArray(elev.scale);
-    (u.uBiomeBaseLevel.value as THREE.Vector4).fromArray(elev.level);
+    u.uBiomeOceanFloor.value = elev.oceanFloor;
+    u.uBiomeBaseLevel.value  = elev.level;
+    u.uBiomeAmpScale.value   = elev.ampScale;
     u.uBiomeSeaRaw.value    = params.seaLevel - params.elevationOffset;
 
     const paint = patch.paint;

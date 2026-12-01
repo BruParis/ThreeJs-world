@@ -19,3 +19,4 @@ export const TERRAIN_DEBUG_BREAKUP        = 7; // detail noise breakup [-1,1] re
 export const TERRAIN_DEBUG_CLASSIFICATION = 8; // terrain type: water/grass/tree/rock
 export const TERRAIN_DEBUG_BIOME          = 9; // biome weights (standard ↔ ocean)
 export const TERRAIN_DEBUG_BASE_ELEVATION = 10; // grayscale base elevation (terrain without noise)
+export const TERRAIN_DEBUG_BASE_AMPLITUDE = 11; // effective noise amp (Amp × biome amp scale)

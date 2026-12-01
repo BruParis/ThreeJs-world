@@ -87,6 +87,7 @@ export class GUIManager {
         Elevation: LODColorMode.ELEVATION,
         Terrain:   LODColorMode.TERRAIN,
         'Base elevation': LODColorMode.BASE_ELEVATION,
+        'Base amplitude': LODColorMode.BASE_AMPLITUDE,
         LOD:       LODColorMode.LOD,
       },
     }).on('change', ({ value }) => {

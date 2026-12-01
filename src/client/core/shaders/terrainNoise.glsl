@@ -13,13 +13,14 @@
 //                          out float rawN, out vec3 slope)
 //     Raw noise plus its surface gradient (tangent vec3, per terrain unit).
 //
-//   void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope,
+//   void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope, float ampScale,
 //                         out float outElev, out float outRidge,
 //                         out float outErosionDepth, out float outNoiseElev)
 //     Full pipeline: baseNoise → painted base elevation → applyTerrain (with
 //     optional erosion).  outNoiseElev is the noise elevation alone, [0, 1].
 //     baseLevel is the elevation of the noise mean (the erosion pivots around
 //     it); baseSlope its surface gradient, so the erosion follows a varying level.
+//     ampScale multiplies the fractal noise amp (fractal noise type only).
 //
 // Note: TerrainSample is NOT used as a function parameter type — many WebGL2
 // drivers reject struct types in parameter positions.
@@ -130,7 +131,7 @@ void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope, out float rawN, out vec3
 
 // ── Pipeline: position → elevation + ridgeMap + erosionDepth ─────────────────
 
-void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope,
+void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope, float ampScale,
                       out float outElev, out float outRidge, out float outErosionDepth,
                       out float outNoiseElev) {
   outElev         = 0.0;
@@ -141,6 +142,12 @@ void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope,
   vec3  rawSlope;
   bool erode = uErosionEnabled == 1;
   baseNoiseAndSlope(P, up, erode, rawN, rawSlope);
+
+  // Amp scale (fractal noise only, where amp applies).  Like amp, treated as a
+  // constant for the slope: the erosion removes it (heightScale below).
+  if (uNoiseType != 4) ampScale = 1.0;
+  rawN     *= ampScale;
+  rawSlope *= ampScale;
 
   vec4 l0 = paintLayer0(P);
   vec4 l1 = paintLayer1(P);
@@ -171,7 +178,7 @@ void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope,
   // its peaks are at about 0.6 * amp (as in the shadertoy), and the erosion runs
   // at amp = EROSION_TUNED_AMP, so amp is a pure vertical scale of the result.
   // The other noise types are already in [-1, 1].
-  float amp         = max(l0.w, 1e-6);
+  float amp         = max(l0.w * ampScale, 1e-6);
   float fadeRange   = uNoiseType == 4 ? 0.6 * amp : 1.0;
   float heightScale = uNoiseType == 4 ? EROSION_TUNED_AMP / amp : 1.0;
 

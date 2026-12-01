@@ -260,3 +260,6 @@ This repository has multiple feature branches (stats, statsgui, socketio, cannon
 
 - Wait for the user's go before making any changes.
 - Use read-only git commands (unless told otherwise).
+- Avoid nested patterns in code.
+- For all things regarding tiles, use whenever possible variables that are invariant to subdivision of
+the sphere in tiles. For example, favour variable related to kilometer "real world" distances.

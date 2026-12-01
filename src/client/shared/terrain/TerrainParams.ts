@@ -49,7 +49,26 @@ import {
 } from '@core/shaders/treeGLSL';
 import { DEFAULT_TERRAIN_COLORS, type TerrainColorState } from '@core/shaders/terrainColorGLSL';
 import { TERRAIN_SEA_LEVEL } from '@core/shaders/terrainVertexGLSL';
-import { BIOME_HIGHLAND, BIOME_OCEAN, BIOME_STANDARD } from '@core/terrain/BiomeBoundaries';
+import {
+  BIOME_ANCIENT_OROGEN,
+  BIOME_BASIN,
+  BIOME_EXTENDED_CRUST,
+  BIOME_FOLD_AND_THRUST,
+  BIOME_IGNEOUS_PROVINCE,
+  BIOME_MAGMATIC,
+  BIOME_MAX,
+  BIOME_NAMES,
+  BIOME_OCEAN,
+  BIOME_OCEANIC_PLATEAU,
+  BIOME_OCEANIC_RIDGE,
+  BIOME_OROGEN_HIGH,
+  BIOME_OROGEN_LOW,
+  BIOME_OROGEN_MODERATE,
+  BIOME_OROGEN_VERY_HIGH,
+  BIOME_PLATFORM,
+  BIOME_SHIELD,
+  BIOME_STANDARD,
+} from '@core/terrain/BiomeBoundaries';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -87,6 +106,41 @@ export const BIOME_EDGE_LAMBDA_KM_RANGE = { min: 80, max: 300 } as const;
 
 /** Range of the land biome base levels (raw elevation of the noise mean). */
 export const BIOME_BASE_LEVEL_RANGE = { min: 0.35, max: 0.8 } as const;
+
+/** Range of the land biome amp scales (multiplier of the noise amp). */
+export const BIOME_AMP_SCALE_RANGE = { min: 0.0, max: 3.0 } as const;
+
+/** One value per biome id. */
+export type BiomeValues = Record<number, number>;
+
+/**
+ * Per-biome parameters of the land biomes (TerrainParams fields holding
+ * BiomeValues).  Each one is packed with biomeArray, blended in the shader with
+ * biomeBlend (biome.glsl), and gets one slider per land biome (Biomes panel).
+ */
+export const BIOME_LAND_PARAMS = [
+  { key: 'biomeBaseLevel', label: 'Base level', range: BIOME_BASE_LEVEL_RANGE, step: 0.005 },
+  { key: 'biomeAmpScale',  label: 'Amp scale',  range: BIOME_AMP_SCALE_RANGE,  step: 0.05 },
+] as const;
+
+/**
+ * Packs per-biome values as an array indexed by biome id (BIOME_MAX long): the
+ * given land values, the Standard value for the ids without one, and `ocean`
+ * for the ocean.
+ */
+export function biomeArray(values: BiomeValues, ocean: number): number[] {
+  const v = new Array<number>(BIOME_MAX).fill(values[BIOME_STANDARD]);
+  for (const [id, x] of Object.entries(values)) v[Number(id)] = x;
+  v[BIOME_OCEAN] = ocean;
+  return v;
+}
+
+/** The value `v` for every land biome. */
+function landBiomeValues(v: number): BiomeValues {
+  const values: BiomeValues = {};
+  for (const id of Object.keys(BIOME_NAMES).map(Number)) if (id !== BIOME_OCEAN) values[id] = v;
+  return values;
+}
 
 /**
  * What a parameter change invalidates.
@@ -194,15 +248,34 @@ export class TerrainParams {
    */
   oceanFloorDepth = 0.05;
   /**
-   * Land biomes: base level, i.e. the raw elevation of the noise mean (the
-   * erosion pivots around it).  Blended across land boundaries before the noise
-   * and erosion.  With the default amp, 0.43 puts the terrain just above sea
-   * level at Elev. Offset 0.
+   * Land biomes (one per geological type, orogens per intensity): base level,
+   * i.e. the raw elevation of the noise mean (the erosion pivots around it).
+   * Blended across land boundaries before the noise and erosion.  Sea level is
+   * 0.35; with the default amp, 0.43 puts the terrain just above sea level at
+   * Elev. Offset 0 (km above sea ≈ (level - 0.35) × Relief km).
    */
-  biomeBaseLevel: Record<number, number> = {
-    [BIOME_STANDARD]: 0.43,
-    [BIOME_HIGHLAND]: 0.55,
+  biomeBaseLevel: BiomeValues = {
+    [BIOME_STANDARD]:         0.43,
+    [BIOME_BASIN]:            0.40,   // sedimentary lowlands
+    [BIOME_EXTENDED_CRUST]:   0.40,   // thinned, rifted crust
+    [BIOME_OCEANIC_RIDGE]:    0.41,
+    [BIOME_PLATFORM]:         0.42,
+    [BIOME_OCEANIC_PLATEAU]:  0.42,
+    [BIOME_SHIELD]:           0.43,   // old, flat cratons
+    [BIOME_IGNEOUS_PROVINCE]: 0.45,   // flood-basalt plateaus
+    [BIOME_ANCIENT_OROGEN]:   0.47,   // worn-down mountains
+    [BIOME_MAGMATIC]:         0.48,
+    [BIOME_FOLD_AND_THRUST]:  0.49,   // foothills of the orogens
+    [BIOME_OROGEN_LOW]:       0.52,
+    [BIOME_OROGEN_MODERATE]:  0.57,
+    [BIOME_OROGEN_HIGH]:      0.63,
+    [BIOME_OROGEN_VERY_HIGH]: 0.70,
   };
+  /**
+   * Land biomes: multiplier of the noise amp (fractal noise).  Blended across
+   * land boundaries like the base level.
+   */
+  biomeAmpScale: BiomeValues = landBiomeValues(1.0);
 
   // ── Derived scale values ────────────────────────────────────────────────────
 
@@ -231,25 +304,18 @@ export class TerrainParams {
   }
 
   /**
-   * Per-biome elevation parameters (indexed by biome id):
-   *   elevation_b = base[b] + scale[b] * noiseElevation
-   *   level[b]    = base level of the noise (land biomes; ocean: unused)
+   * Biome elevation parameters (arrays indexed by biome id):
+   *   oceanFloor  = raw elevation of the ocean floor
+   *   level[b]    = base level of the noise (land biomes; ocean: Standard, unused)
+   *   ampScale[b] = multiplier of the noise amp (land biomes; ocean: 0)
    * The raw elevation is shifted by elevationOffset at render time, so the
    * ocean floor compensates for it.
    */
-  biomeElevationParams(): {
-    base:  [number, number, number, number];
-    scale: [number, number, number, number];
-    level: [number, number, number, number];
-  } {
-    const standard = this.biomeBaseLevel[BIOME_STANDARD];
-    const level: [number, number, number, number] = [standard, standard, standard, standard];
-    for (const [id, v] of Object.entries(this.biomeBaseLevel)) level[Number(id)] = v;
-    level[BIOME_OCEAN] = standard;
+  biomeElevationParams(): { oceanFloor: number; level: number[]; ampScale: number[] } {
     return {
-      base:  [0, this.seaLevel - this.oceanFloorDepth - this.elevationOffset, 0, 0],
-      scale: [1, 0, 1, 1],
-      level,
+      oceanFloor: this.seaLevel - this.oceanFloorDepth - this.elevationOffset,
+      level:      biomeArray(this.biomeBaseLevel, this.biomeBaseLevel[BIOME_STANDARD]),
+      ampScale:   biomeArray(this.biomeAmpScale, 0),   // no noise amplitude in the ocean
     };
   }
 

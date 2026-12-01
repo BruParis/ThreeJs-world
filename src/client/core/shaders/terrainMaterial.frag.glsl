@@ -61,7 +61,7 @@ varying vec3 vViewPosition;
 // Baked patch textures and the values shared with the vertex stage.
 uniform sampler2D uElevationTex;    // R = elevation, GBA = gradient (domain frame)
 uniform sampler2D uTreeDensityTex;
-uniform sampler2D uBaseElevTex;     // R = base elevation (terrain without noise)
+uniform sampler2D uBaseElevTex;     // biome parameters: R = base elevation (terrain without noise), G = effective noise amp
 uniform float     uElevOffset;
 uniform float     uVerticalScale;
 uniform mat3      uDomainToWorld;   // domain (planet) frame → world frame of the scene
@@ -75,29 +75,32 @@ varying vec2 vTerrainUv;
 varying vec3 vTerrainUp;
 varying vec3 vTerrainDomainPos;
 
-// Base elevation view: colour ramp through the stops (raw elevation levels,
-// sorted: ocean floor and land biome base levels, in their biome colours),
-// a dark line at sea level and a contour every uBaseContourStep.
+// Per-biome parameter views (TerrainMaterial BIOME_RAMP_VIEWS): channel
+// uRampChannel of uBaseElevTex (-1 = off) through a colour ramp (sorted stops:
+// the biome values, in their biome colours), a contour every uRampContourStep,
+// and a dark line at the coast (base elevation at sea level).
 // Called in uniform control flow only (fwidth).
-uniform int   uBaseRampCount;
-uniform float uBaseRampLevel[4];
-uniform vec3  uBaseRampColor[4];
+uniform int   uRampChannel;
+uniform int   uRampCount;
+uniform float uRampLevel[BIOME_MAX];
+uniform vec3  uRampColor[BIOME_MAX];
+uniform float uRampContourStep;
 uniform float uBaseSeaRaw;
-uniform float uBaseContourStep;
 
-vec3 baseElevationColor(float e) {
-  vec3 c = uBaseRampColor[0];
-  for (int i = 1; i < 4; i++) {
-    if (i >= uBaseRampCount) break;
-    float lo = uBaseRampLevel[i - 1];
-    float hi = uBaseRampLevel[i];
-    c = mix(c, uBaseRampColor[i], clamp((e - lo) / max(hi - lo, 1e-6), 0.0, 1.0));
+vec3 biomeRampColor(vec4 baseData) {
+  float v = baseData[uRampChannel];
+  vec3  c = uRampColor[0];
+  for (int i = 1; i < BIOME_MAX; i++) {
+    if (i >= uRampCount) break;
+    float lo = uRampLevel[i - 1];
+    float hi = uRampLevel[i];
+    c = mix(c, uRampColor[i], clamp((v - lo) / max(hi - lo, 1e-6), 0.0, 1.0));
   }
-  float fw      = max(fwidth(e), 1e-6);
-  float s       = e / uBaseContourStep;
-  float contour = 1.0 - smoothstep(0.0, 1.5 * fw / uBaseContourStep, abs(fract(s + 0.5) - 0.5));
-  float sea     = 1.0 - smoothstep(0.0, 2.0 * fw, abs(e - uBaseSeaRaw));
-  return c * (1.0 - 0.3 * contour) * (1.0 - 0.8 * sea);
+  float fw      = max(fwidth(v), 1e-6);
+  float contour = 1.0 - smoothstep(0.0, 1.5 * fw / uRampContourStep, abs(fract(v / uRampContourStep + 0.5) - 0.5));
+  float e       = baseData.r;
+  float coast   = 1.0 - smoothstep(0.0, 2.0 * max(fwidth(e), 1e-6), abs(e - uBaseSeaRaw));
+  return c * (1.0 - 0.3 * contour) * (1.0 - 0.8 * coast);
 }
 
 void main() {
@@ -186,8 +189,8 @@ void main() {
   }
 
   // 5. Output color.
-  if (uDebugMode == TERRAIN_DEBUG_BASE_ELEVATION) {
-    diffuseColor.rgb = baseElevationColor(texture2D(uBaseElevTex, terrain_elevUv).r);
+  if (uRampChannel >= 0) {
+    diffuseColor.rgb = biomeRampColor(texture2D(uBaseElevTex, terrain_elevUv));
   } else if (uDebugMode == TERRAIN_DEBUG_BIOME) {
     // Biome weights, with the coastline (sea level) drawn as a dark line.
     vec3 biomeColor = mix(BIOME_COLOR_STANDARD, BIOME_COLOR_OCEAN, attrData.b);
@@ -223,8 +226,8 @@ void main() {
   vec3 totalDiffuse  = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
   vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
   vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;
-  // Base elevation view: unlit, so the relief of the real terrain does not shade it.
-  if (uDebugMode == TERRAIN_DEBUG_BASE_ELEVATION) outgoingLight = diffuseColor.rgb;
+  // Per-biome parameter views: unlit, so the relief of the real terrain does not shade them.
+  if (uRampChannel >= 0) outgoingLight = diffuseColor.rgb;
 
   // ── Three: output ──────────────────────────────────────────────────────────
   #include <opaque_fragment>

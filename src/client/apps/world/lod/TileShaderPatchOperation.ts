@@ -34,7 +34,7 @@ import { tileFragmentShader } from './shaders/tileFrag';
 /**
  * What the LOD view shows.
  *   PLATE / GEOLOGY / LOD  — flat data overlays, rendered by TileShaderPatchOperation
- *   TERRAIN / ELEVATION / BASE_ELEVATION — the shader terrain, rendered by TerrainPatchOperation
+ *   TERRAIN / ELEVATION / BASE_ELEVATION / BASE_AMPLITUDE — the shader terrain, rendered by TerrainPatchOperation
  */
 export enum LODColorMode {
   PLATE      = 'plate',
@@ -42,6 +42,7 @@ export enum LODColorMode {
   ELEVATION  = 'elevation',
   TERRAIN    = 'terrain',
   BASE_ELEVATION = 'baseElevation',
+  BASE_AMPLITUDE = 'baseAmplitude',
   LOD        = 'lod',
 }
 
