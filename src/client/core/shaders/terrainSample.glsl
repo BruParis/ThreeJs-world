@@ -103,5 +103,6 @@ void terrainTangentBasis(vec3 up, out vec3 t1, out vec3 t2) {
 #define TERRAIN_DEBUG_BREAKUP        7
 #define TERRAIN_DEBUG_CLASSIFICATION 8
 #define TERRAIN_DEBUG_BIOME          9
+#define TERRAIN_DEBUG_BASE_ELEVATION 10
 
 #endif

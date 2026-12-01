@@ -62,6 +62,22 @@ const TERRAIN_DEFINES: Record<string, string> = {
   BIOME_COLOR_OCEAN:    glslVec3(BIOME_COLORS[BIOME_OCEAN]),
 };
 
+/** Contour spacing of the base elevation view, km. */
+const BASE_CONTOUR_KM = 0.1;
+
+/**
+ * Colour stops of the base elevation view, sorted by level (raw elevation, as
+ * baked): the ocean floor and each land biome base level, in its biome colour.
+ */
+function baseElevationRamp(params: TerrainParams): { level: number; color: [number, number, number] }[] {
+  const elev  = params.biomeElevationParams();
+  const stops = [{ level: elev.base[BIOME_OCEAN], color: BIOME_COLORS[BIOME_OCEAN] }];
+  for (const [id, level] of Object.entries(params.biomeBaseLevel)) {
+    stops.push({ level, color: BIOME_COLORS[Number(id)] });
+  }
+  return stops.sort((a, b) => a.level - b.level).slice(0, 4);
+}
+
 export class TerrainMaterial {
   readonly material: THREE.ShaderMaterial;
   readonly uniforms: Record<string, THREE.IUniform>;
@@ -87,6 +103,14 @@ export class TerrainMaterial {
       ...createTerrainColorUniforms(params.terrainColors),
       // Attribute texture — produced by the elevation pass.
       uAttrTex:      { value: null },
+      // Base elevation texture — produced by the elevation pass (debug view).
+      uBaseElevTex:  { value: null },
+      // Colour ramp of the base elevation view (see baseElevationRamp).
+      uBaseRampCount:   { value: 0 },
+      uBaseRampLevel:   { value: [0, 0, 0, 0] },
+      uBaseRampColor:   { value: [0, 1, 2, 3].map(() => new THREE.Vector3()) },
+      uBaseSeaRaw:      { value: 0 },
+      uBaseContourStep: { value: 0.01 },
       // Bump textures — produced by the bump pass.
       uBumpWaterTex: { value: null },
       uBumpTreeTex:  { value: null },
@@ -145,6 +169,15 @@ export class TerrainMaterial {
     if (this.debugMode !== null) u.uDebugMode.value = this.debugMode;
 
     u.uAttrTex.value      = this.patch.elevationTarget.textures[1];
+    u.uBaseElevTex.value  = this.patch.elevationTarget.textures[2];
+    const ramp = baseElevationRamp(params);
+    u.uBaseRampCount.value = ramp.length;
+    ramp.forEach((stop, i) => {
+      (u.uBaseRampLevel.value as number[])[i] = stop.level;
+      (u.uBaseRampColor.value as THREE.Vector3[])[i].fromArray(stop.color);
+    });
+    u.uBaseSeaRaw.value      = params.seaLevel - params.elevationOffset;
+    u.uBaseContourStep.value = BASE_CONTOUR_KM / params.elevationAmplitudeKm;
     u.uBumpWaterTex.value = this.patch.bumpTarget.textures[0];
     u.uBumpTreeTex.value  = this.patch.bumpTarget.textures[1];
   }

@@ -18,3 +18,4 @@ export const TERRAIN_DEBUG_EXPOSURE       = 6; // erosion-derived surface exposu
 export const TERRAIN_DEBUG_BREAKUP        = 7; // detail noise breakup [-1,1] remapped to [0,1]
 export const TERRAIN_DEBUG_CLASSIFICATION = 8; // terrain type: water/grass/tree/rock
 export const TERRAIN_DEBUG_BIOME          = 9; // biome weights (standard ↔ ocean)
+export const TERRAIN_DEBUG_BASE_ELEVATION = 10; // grayscale base elevation (terrain without noise)

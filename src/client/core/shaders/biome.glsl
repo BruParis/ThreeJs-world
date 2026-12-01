@@ -17,11 +17,17 @@
 //
 // W is read on the boundary, at the arc point nearest to p, not at p.
 //
+// Base levels: each land biome has a base level (elevation of the noise mean).
+// It is blended with the land weights above and fed to the noise before
+// erosion, so a step between two levels becomes an eroded slope.
+//
 // Distances are chord lengths on the unit sphere (≈ radians).
 //
 // Exposes:
-//   void biomeSample(vec3 dir, float e, out float elev, out float relief,
-//                    out float oceanWeight)
+//   void  biomeLocate(vec3 dir, out int own, out float coast, out float W, out vec4 dist)
+//   float biomeBaseLevel(int own, float W, vec4 dist)
+//   void  biomeSample(int own, float coast, float W, vec4 dist, float e,
+//                     out float elev, out float relief, out float oceanWeight)
 //
 // Requires in scope: snoise, terrainBandWeight, noiseLadder, uPlanetRadius,
 // uBandTexel, paintLayer3 (when uBiomeParamNoise == 0) (y = transition width km, z = edge noise km, w = edge noise λ km).
@@ -42,6 +48,13 @@ uniform vec3  uBiomeParamMax;
 // Per-biome elevation parameters: elevation_b = base_b + scale_b * noiseElevation.
 uniform vec4 uBiomeElevBase;
 uniform vec4 uBiomeElevScale;
+// Per-biome base level: elevation of the noise mean, fed to the noise before
+// erosion (computeElevation).  Blended across land↔land boundaries.
+uniform vec4 uBiomeBaseLevel;
+
+#if BIOME_MAX != 4
+#error biome.glsl packs per-biome values in vec4s
+#endif
 
 uniform float uBiomeSeaRaw;      // sea level, raw elevation (seaLevel - offset)
 
@@ -91,18 +104,18 @@ vec3 biomeWarp(vec3 dir, float warpAmp, float lambdaKm) {
   return normalize(dir + w * (warpAmp / noiseLadderNorm(L)));
 }
 
-void biomeSample(vec3 dir, float e, out float elev, out float relief, out float oceanWeight) {
-  vec4 elevB = uBiomeElevBase + uBiomeElevScale * e;
-
+// Boundary query at dir: the biome dir is in (own), the distance to the
+// nearest coast arc (coast), the transition half-width W and, per biome, the
+// distance to the nearest arc touching it (dist).
+void biomeLocate(vec3 dir, out int own, out float coast, out float W, out vec4 dist) {
   vec3  params  = biomeParams(dir);
   float warpAmp = max(params.y, 0.0) * uBiomeKmToRad;
 
-  int   own       = uBiomeDefault;
-  float coast     = 1e9;   // distance to the nearest coast arc
-  vec3  footCoast = dir;   // nearest point on it
+  own   = uBiomeDefault;
+  coast = 1e9;
+  vec3  footCoast = dir;   // nearest point on the nearest coast arc
   vec3  footBest  = dir;   // nearest point on the nearest arc (any kind)
-  float dist[BIOME_MAX];
-  for (int b = 0; b < BIOME_MAX; b++) dist[b] = 1e9;
+  dist = vec4(1e9);
 
   if (uBiomeEdgeCount > 0) {
     vec3 p = biomeWarp(dir, warpAmp, params.z);
@@ -157,8 +170,34 @@ void biomeSample(vec3 dir, float e, out float elev, out float relief, out float 
   }
 
   // Half-width, read on the boundary: on the coast if there is one.
-  vec3  foot = coast < 1e8 ? footCoast : footBest;
-  float W    = max(0.5 * biomeParams(foot).x * uBiomeKmToRad, 1e-9);
+  vec3 foot = coast < 1e8 ? footCoast : footBest;
+  W = max(0.5 * biomeParams(foot).x * uBiomeKmToRad, 1e-9);
+}
+
+// Blend weights of the land biomes (ocean excluded), not normalised.
+vec4 biomeLandWeights(int own, float W, vec4 dist) {
+  vec4 w = vec4(0.0);
+  for (int b = 0; b < BIOME_MAX; b++) {
+    if (b == BIOME_OCEAN) continue;
+    w[b] = (b == own) ? 1.0 : 1.0 - smoothstep(0.0, W, dist[b]);
+  }
+  return w;
+}
+
+// Base level (elevation of the noise mean, before erosion): the land base
+// levels blended across land boundaries.  In the ocean, away from any land,
+// the level of the own biome (unused: the ocean floor is flat).
+float biomeBaseLevel(int own, float W, vec4 dist) {
+  vec4  w = biomeLandWeights(own, W, dist);
+  float s = w.x + w.y + w.z + w.w;
+  return s > 0.0 ? dot(w, uBiomeBaseLevel) / s : uBiomeBaseLevel[own];
+}
+
+// Final elevation from the boundary query (biomeLocate) and the terrain
+// elevation e (already at the blended base level).
+void biomeSample(int own, float coast, float W, vec4 dist, float e,
+                 out float elev, out float relief, out float oceanWeight) {
+  vec4 elevB = uBiomeElevBase + uBiomeElevScale * e;
 
   float sea = uBiomeSeaRaw;
 
@@ -172,11 +211,7 @@ void biomeSample(vec3 dir, float e, out float elev, out float relief, out float 
   }
 
   // Land: blend the non-ocean biomes, then apply the coastal profile.
-  vec4 w = vec4(0.0);
-  for (int b = 0; b < BIOME_MAX; b++) {
-    if (b == BIOME_OCEAN) continue;
-    w[b] = (b == own) ? 1.0 : 1.0 - smoothstep(0.0, W, dist[b]);
-  }
+  vec4 w = biomeLandWeights(own, W, dist);
   w /= (w.x + w.y + w.z + w.w);
   float land = dot(w, elevB);
 

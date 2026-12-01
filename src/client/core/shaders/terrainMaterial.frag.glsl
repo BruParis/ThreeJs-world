@@ -61,6 +61,7 @@ varying vec3 vViewPosition;
 // Baked patch textures and the values shared with the vertex stage.
 uniform sampler2D uElevationTex;    // R = elevation, GBA = gradient (domain frame)
 uniform sampler2D uTreeDensityTex;
+uniform sampler2D uBaseElevTex;     // R = base elevation (terrain without noise)
 uniform float     uElevOffset;
 uniform float     uVerticalScale;
 uniform mat3      uDomainToWorld;   // domain (planet) frame → world frame of the scene
@@ -73,6 +74,31 @@ uniform float     uDetailNoiseStrength;
 varying vec2 vTerrainUv;
 varying vec3 vTerrainUp;
 varying vec3 vTerrainDomainPos;
+
+// Base elevation view: colour ramp through the stops (raw elevation levels,
+// sorted: ocean floor and land biome base levels, in their biome colours),
+// a dark line at sea level and a contour every uBaseContourStep.
+// Called in uniform control flow only (fwidth).
+uniform int   uBaseRampCount;
+uniform float uBaseRampLevel[4];
+uniform vec3  uBaseRampColor[4];
+uniform float uBaseSeaRaw;
+uniform float uBaseContourStep;
+
+vec3 baseElevationColor(float e) {
+  vec3 c = uBaseRampColor[0];
+  for (int i = 1; i < 4; i++) {
+    if (i >= uBaseRampCount) break;
+    float lo = uBaseRampLevel[i - 1];
+    float hi = uBaseRampLevel[i];
+    c = mix(c, uBaseRampColor[i], clamp((e - lo) / max(hi - lo, 1e-6), 0.0, 1.0));
+  }
+  float fw      = max(fwidth(e), 1e-6);
+  float s       = e / uBaseContourStep;
+  float contour = 1.0 - smoothstep(0.0, 1.5 * fw / uBaseContourStep, abs(fract(s + 0.5) - 0.5));
+  float sea     = 1.0 - smoothstep(0.0, 2.0 * fw, abs(e - uBaseSeaRaw));
+  return c * (1.0 - 0.3 * contour) * (1.0 - 0.8 * sea);
+}
 
 void main() {
 
@@ -160,7 +186,9 @@ void main() {
   }
 
   // 5. Output color.
-  if (uDebugMode == TERRAIN_DEBUG_BIOME) {
+  if (uDebugMode == TERRAIN_DEBUG_BASE_ELEVATION) {
+    diffuseColor.rgb = baseElevationColor(texture2D(uBaseElevTex, terrain_elevUv).r);
+  } else if (uDebugMode == TERRAIN_DEBUG_BIOME) {
     // Biome weights, with the coastline (sea level) drawn as a dark line.
     vec3 biomeColor = mix(BIOME_COLOR_STANDARD, BIOME_COLOR_OCEAN, attrData.b);
     float coast = 1.0 - smoothstep(0.0, max(1.5 * fwidth(terrain_elev), 1e-6), abs(terrain_elev - uSeaLevel));
@@ -195,6 +223,8 @@ void main() {
   vec3 totalDiffuse  = reflectedLight.directDiffuse + reflectedLight.indirectDiffuse;
   vec3 totalSpecular = reflectedLight.directSpecular + reflectedLight.indirectSpecular;
   vec3 outgoingLight = totalDiffuse + totalSpecular + totalEmissiveRadiance;
+  // Base elevation view: unlit, so the relief of the real terrain does not shade it.
+  if (uDebugMode == TERRAIN_DEBUG_BASE_ELEVATION) outgoingLight = diffuseColor.rgb;
 
   // ── Three: output ──────────────────────────────────────────────────────────
   #include <opaque_fragment>

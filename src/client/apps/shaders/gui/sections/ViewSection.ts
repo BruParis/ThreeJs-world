@@ -18,6 +18,7 @@ import {
   TERRAIN_DEBUG_BREAKUP,
   TERRAIN_DEBUG_CLASSIFICATION,
   TERRAIN_DEBUG_BIOME,
+  TERRAIN_DEBUG_BASE_ELEVATION,
 } from '@core/shaders/terrainSampleGLSL';
 import { SUBDIVISION_OPTIONS, PATCH_OPTIONS } from '../../terrain/TerrainConstants';
 import { accordion, infoBlock } from '../Panels';
@@ -59,6 +60,7 @@ export function addViewSection(
       'Breakup':        TERRAIN_DEBUG_BREAKUP,
       'Classification': TERRAIN_DEBUG_CLASSIFICATION,
       'Biome':          TERRAIN_DEBUG_BIOME,
+      'Base elevation': TERRAIN_DEBUG_BASE_ELEVATION,
     },
   }).on('change', ({ value }) => {
     P.terrainColors.debugMode = Number(value);

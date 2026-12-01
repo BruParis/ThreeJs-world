@@ -13,10 +13,13 @@
 //                          out float rawN, out vec3 slope)
 //     Raw noise plus its surface gradient (tangent vec3, per terrain unit).
 //
-//   void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge,
+//   void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope,
+//                         out float outElev, out float outRidge,
 //                         out float outErosionDepth, out float outNoiseElev)
 //     Full pipeline: baseNoise → painted base elevation → applyTerrain (with
 //     optional erosion).  outNoiseElev is the noise elevation alone, [0, 1].
+//     baseLevel is the elevation of the noise mean (the erosion pivots around
+//     it); baseSlope its surface gradient, so the erosion follows a varying level.
 //
 // Note: TerrainSample is NOT used as a function parameter type — many WebGL2
 // drivers reject struct types in parameter positions.
@@ -48,10 +51,6 @@
 // operations (filter constants, strength, range correction) are tuned in
 // reference to this value.
 #define EROSION_TUNED_AMP 0.125
-
-// Elevation of the noise mean (rawN = 0), also the pivot of the erosion.  With the
-// default amp, it puts the terrain just above sea level at Elev. Offset 0.
-#define NOISE_MEAN_ELEVATION 0.43
 
 // ── Noise type routing ────────────────────────────────────────────────────────
 
@@ -131,7 +130,8 @@ void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope, out float rawN, out vec3
 
 // ── Pipeline: position → elevation + ridgeMap + erosionDepth ─────────────────
 
-void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, out float outErosionDepth,
+void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope,
+                      out float outElev, out float outRidge, out float outErosionDepth,
                       out float outNoiseElev) {
   outElev         = 0.0;
   outRidge        = 0.0;
@@ -148,11 +148,11 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
 
   // Base elevation: the painted value where painted (absolute), the noise elsewhere.
   //   e = mix(noise, v, c) = noise * (1 - c) + w,   w = v * c (l0.x), c = l3.x
-  // rawN is in [-1, 1] (elevation = rawN * 0.5 + NOISE_MEAN_ELEVATION).
-  float noiseElev = rawN * 0.5 + NOISE_MEAN_ELEVATION;
+  // rawN is in [-1, 1] (elevation = rawN * 0.5 + baseLevel).
+  float noiseElev = rawN * 0.5 + baseLevel;
   outNoiseElev = noiseElev;
   float c = paintLayer3(P).x;
-  rawN = 2.0 * (noiseElev * (1.0 - c) + l0.x - NOISE_MEAN_ELEVATION);
+  rawN = 2.0 * (noiseElev * (1.0 - c) + l0.x - baseLevel);
   if (erode && uPaintEnabled == 1) {
     // Slope of e: (1 - c) * noise' - noise * c' + w'  (rawN units: × 2).
     vec3 t1, t2;
@@ -164,6 +164,8 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
     vec3 gradC = t1 * c1.x + t2 * c2.x;
     rawSlope = (1.0 - c) * rawSlope + 2.0 * (gradW - noiseElev * gradC);
   }
+  // Slope of the base level (rawN units), where the noise is not painted over.
+  rawSlope += 2.0 * (1.0 - c) * baseSlope;
 
   // Erosion calibration (see applyTerrain).  Fractal noise is rawN = amp * fractal:
   // its peaks are at about 0.6 * amp (as in the shadertoy), and the erosion runs
@@ -178,7 +180,7 @@ void computeElevation(vec3 P, vec3 up, out float outElev, out float outRidge, ou
   float gullyMask = smoothstep(0.7 * uGullyMinSlope, uGullyMinSlope, realSlope);
 
   applyTerrain(
-    P, up, rawN, rawSlope, NOISE_MEAN_ELEVATION, fadeRange, heightScale, gullyMask,
+    P, up, rawN, rawSlope, baseLevel, fadeRange, heightScale, gullyMask,
     uErosionEnabled,
     uErosionOctaves, uErosionScale, l1.y /* strength */,
     l1.z /* gully weight */, l1.w /* detail */, uErosionLacunarity,

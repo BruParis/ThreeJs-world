@@ -13,6 +13,9 @@
 //     B = ocean weight [0,1]
 //     A = noise elevation alone, before painting and erosion [0,1] (shown by the
 //         Shaders-tab paint layer of the base elevation)
+//   location 2 — base elevation texture
+//     R = effective base elevation: the blended base level through the biome
+//         profile (coast ramp, ocean floor), i.e. the terrain without noise
 //
 // Biomes (see biome.glsl): the noise elevation is blended with the per-biome
 // parameters across the biome boundaries of the patch.
@@ -68,6 +71,7 @@ uniform int   uLoopGuard;
 
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out vec4 fragAttr;
+layout(location = 2) out vec4 fragBase;
 
 #include "../noise/simplex.glsl"
 #include "../noise/perlin.glsl"
@@ -91,6 +95,20 @@ void main() {
   terrainTangentBasis(up, t1, t2);
   float h = max(uTexelSize, 1e-6);
 
+  // Biome boundary query first: the blended base level feeds the noise.
+  int   own[5];
+  float coast[5], W[5], level[5];
+  vec4  dist[5];
+  for (int k = 0; k < 5 + uLoopGuard; k++) {
+    float s   = (k == 1 || k == 3) ? -1.0 : 1.0;
+    vec3  off = k == 0 ? vec3(0.0) : (k < 3 ? t1 : t2) * (s * h);
+    int bo; float bc, bw; vec4 bd;
+    biomeLocate(normalize(P + off), bo, bc, bw, bd);
+    own[k] = bo; coast[k] = bc; W[k] = bw; dist[k] = bd;
+    level[k] = biomeBaseLevel(bo, bw, bd);
+  }
+  vec3 levelSlope = (t1 * (level[2] - level[1]) + t2 * (level[4] - level[3])) / (2.0 * h);
+
   float rawElev = 0.0, ridge = 0.0, erosionDepth = 0.0, baseNoise = 0.0;
   float relief = 0.0, oceanWeight = 0.0;
   float d1 = 0.0, d2 = 0.0;   // (right - left), (up - down)
@@ -98,8 +116,8 @@ void main() {
     float s   = (k == 1 || k == 3) ? -1.0 : 1.0;
     vec3  off = k == 0 ? vec3(0.0) : (k < 3 ? t1 : t2) * (s * h);
     float e, r, ed, bn, b, rl, ow;
-    computeElevation(P + off, up, e, r, ed, bn);
-    biomeSample(normalize(P + off), e, b, rl, ow);
+    computeElevation(P + off, up, level[k], levelSlope, e, r, ed, bn);
+    biomeSample(own[k], coast[k], W[k], dist[k], e, b, rl, ow);
     if (k == 0) {
       rawElev = b; ridge = r; erosionDepth = ed; baseNoise = bn;
       relief = rl; oceanWeight = ow;
@@ -113,4 +131,8 @@ void main() {
 
   fragColor = packElevationChannel(rawElev, grad);
   fragAttr  = vec4(ridge * relief, erosionDepth * relief * 0.5 + 0.5, oceanWeight, baseNoise);
+
+  float baseElev, baseRelief, baseOcean;
+  biomeSample(own[0], coast[0], W[0], dist[0], level[0], baseElev, baseRelief, baseOcean);
+  fragBase = vec4(baseElev, 0.0, 0.0, 1.0);
 }

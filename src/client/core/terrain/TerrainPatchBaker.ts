@@ -66,7 +66,7 @@ export interface BakedPatch {
   readonly domain:     PatchDomain;
   readonly resolution: PatchBakeResolution;
   readonly dirTexture: THREE.DataTexture;
-  /** textures[0] = elevation + gradient, textures[1] = erosion attributes. */
+  /** textures[0] = elevation + gradient, textures[1] = erosion attributes, textures[2].r = base elevation. */
   readonly elevationTarget: THREE.WebGLRenderTarget;
   readonly treeTarget:      THREE.WebGLRenderTarget;
   /** textures[0] = water wave gradient, textures[1] = tree canopy tilt. */
@@ -204,6 +204,7 @@ export class TerrainPatchBaker {
         BIOME_TRANSITION_KM_RANGE.max, BIOME_EDGE_NOISE_KM_RANGE.max, BIOME_EDGE_LAMBDA_KM_RANGE.max) },
       uBiomeElevBase:         { value: new THREE.Vector4() },
       uBiomeElevScale:        { value: new THREE.Vector4(1, 1, 1, 1) },
+      uBiomeBaseLevel:        { value: new THREE.Vector4() },
       uBiomeSeaRaw:           { value: 0 },
       uPaintEnabled:          { value: 0 },
       uPaintTex0:             { value: null },
@@ -269,7 +270,7 @@ export class TerrainPatchBaker {
       domain,
       resolution: { ...resolution },
       dirTexture,
-      elevationTarget: this.acquireTarget(resolution.elevation, 2, THREE.FloatType),
+      elevationTarget: this.acquireTarget(resolution.elevation, 3, THREE.FloatType),
       treeTarget:      this.acquireTarget(resolution.elevation, 1, THREE.HalfFloatType),
       bumpTarget:      this.acquireTarget(resolution.bump, 2, THREE.HalfFloatType),
       detailTarget:    null,
@@ -395,6 +396,7 @@ export class TerrainPatchBaker {
     const elev = params.biomeElevationParams();
     (u.uBiomeElevBase.value  as THREE.Vector4).fromArray(elev.base);
     (u.uBiomeElevScale.value as THREE.Vector4).fromArray(elev.scale);
+    (u.uBiomeBaseLevel.value as THREE.Vector4).fromArray(elev.level);
     u.uBiomeSeaRaw.value    = params.seaLevel - params.elevationOffset;
 
     const paint = patch.paint;

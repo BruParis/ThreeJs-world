@@ -49,6 +49,7 @@ import {
 } from '@core/shaders/treeGLSL';
 import { DEFAULT_TERRAIN_COLORS, type TerrainColorState } from '@core/shaders/terrainColorGLSL';
 import { TERRAIN_SEA_LEVEL } from '@core/shaders/terrainVertexGLSL';
+import { BIOME_HIGHLAND, BIOME_OCEAN, BIOME_STANDARD } from '@core/terrain/BiomeBoundaries';
 
 // ── Types ──────────────────────────────────────────────────────────────────────
 
@@ -83,6 +84,9 @@ export const NOISE_TYPE_FRACTAL  = 4;
 export const BIOME_TRANSITION_KM_RANGE  = { min: 50, max: 300 } as const;
 export const BIOME_EDGE_NOISE_KM_RANGE  = { min: 30, max: 200 } as const;
 export const BIOME_EDGE_LAMBDA_KM_RANGE = { min: 80, max: 300 } as const;
+
+/** Range of the land biome base levels (raw elevation of the noise mean). */
+export const BIOME_BASE_LEVEL_RANGE = { min: 0.35, max: 0.8 } as const;
 
 /**
  * What a parameter change invalidates.
@@ -189,6 +193,16 @@ export class TerrainParams {
    * elevation.  The floor stays at this depth whatever the elevation offset.
    */
   oceanFloorDepth = 0.05;
+  /**
+   * Land biomes: base level, i.e. the raw elevation of the noise mean (the
+   * erosion pivots around it).  Blended across land boundaries before the noise
+   * and erosion.  With the default amp, 0.43 puts the terrain just above sea
+   * level at Elev. Offset 0.
+   */
+  biomeBaseLevel: Record<number, number> = {
+    [BIOME_STANDARD]: 0.43,
+    [BIOME_HIGHLAND]: 0.55,
+  };
 
   // ── Derived scale values ────────────────────────────────────────────────────
 
@@ -219,13 +233,23 @@ export class TerrainParams {
   /**
    * Per-biome elevation parameters (indexed by biome id):
    *   elevation_b = base[b] + scale[b] * noiseElevation
+   *   level[b]    = base level of the noise (land biomes; ocean: unused)
    * The raw elevation is shifted by elevationOffset at render time, so the
    * ocean floor compensates for it.
    */
-  biomeElevationParams(): { base: [number, number, number, number]; scale: [number, number, number, number] } {
+  biomeElevationParams(): {
+    base:  [number, number, number, number];
+    scale: [number, number, number, number];
+    level: [number, number, number, number];
+  } {
+    const standard = this.biomeBaseLevel[BIOME_STANDARD];
+    const level: [number, number, number, number] = [standard, standard, standard, standard];
+    for (const [id, v] of Object.entries(this.biomeBaseLevel)) level[Number(id)] = v;
+    level[BIOME_OCEAN] = standard;
     return {
       base:  [0, this.seaLevel - this.oceanFloorDepth - this.elevationOffset, 0, 0],
       scale: [1, 0, 1, 1],
+      level,
     };
   }
 

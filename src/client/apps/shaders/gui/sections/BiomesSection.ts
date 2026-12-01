@@ -18,6 +18,7 @@ import { addGroundSection, addVegetationSection, addWaterSection } from './Surfa
 import type { GUIContext } from '../GUIContext';
 import { attachPaintIcon } from '../PaintIcon';
 import {
+  BIOME_BASE_LEVEL_RANGE,
   BIOME_EDGE_LAMBDA_KM_RANGE,
   BIOME_EDGE_NOISE_KM_RANGE,
   BIOME_TRANSITION_KM_RANGE,
@@ -81,7 +82,7 @@ export function addBiomesSection(pane: Pane, ctx: GUIContext, biomes: BiomeGUICo
   // One folder per biome, holding the parameters specific to it.
 
   const typesFolder = pane.addFolder({ title: 'Biome types', expanded: false });
-  const biomeState = { oceanDepth: P.oceanFloorDepth };
+  const biomeState: Record<string, number> = { oceanDepth: P.oceanFloorDepth };
   for (const [idStr, name] of Object.entries(BIOME_NAMES)) {
     const id = Number(idStr);
     const f = typesFolder.addFolder({ title: name, expanded: id === BIOME_OCEAN });
@@ -90,7 +91,10 @@ export function addBiomesSection(pane: Pane, ctx: GUIContext, biomes: BiomeGUICo
       f.addBinding(biomeState, 'oceanDepth', { label: 'Floor depth', min: 0.0, max: 0.35, step: 0.005 })
         .on('change', ({ value }) => { P.oceanFloorDepth = value; upd.elevation(); });
     } else {
-      f.addBinding({ note: 'Terrain panel noise' }, 'note', { label: 'Elevation', readonly: true });
+      const key = `level${id}`;
+      biomeState[key] = P.biomeBaseLevel[id];
+      f.addBinding(biomeState, key, { label: 'Base level', ...BIOME_BASE_LEVEL_RANGE, step: 0.005 })
+        .on('change', ({ value }) => { P.biomeBaseLevel[id] = value; upd.elevation(); });
     }
   }
 

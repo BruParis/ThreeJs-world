@@ -25,6 +25,8 @@ import * as THREE from 'three';
 
 export const BIOME_STANDARD = 0;
 export const BIOME_OCEAN    = 1;
+/** Land at a higher base level (e.g. orogens). */
+export const BIOME_HIGHLAND = 2;
 
 /** Maximum number of biome ids the shader handles. */
 export const BIOME_MAX = 4;
@@ -32,12 +34,14 @@ export const BIOME_MAX = 4;
 export const BIOME_NAMES: Record<number, string> = {
   [BIOME_STANDARD]: 'Standard',
   [BIOME_OCEAN]:    'Ocean',
+  [BIOME_HIGHLAND]: 'Highland',
 };
 
 /** Display colors (debug view, editor overlay), RGB in [0, 1]. */
 export const BIOME_COLORS: Record<number, [number, number, number]> = {
   [BIOME_STANDARD]: [0.35, 0.60, 0.20],
   [BIOME_OCEAN]:    [0.10, 0.25, 0.75],
+  [BIOME_HIGHLAND]: [0.60, 0.45, 0.30],
 };
 
 // ── Boundary description ───────────────────────────────────────────────────────

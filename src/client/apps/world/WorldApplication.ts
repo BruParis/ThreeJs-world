@@ -16,7 +16,7 @@ import { TileBiomeBoundaries } from './lod/TileBiomeBoundaries';
 import { ShaderPatchOutline } from './visualization/ShaderPatchOutline';
 import { kmToDistance } from '../../shared/world/World';
 import { terrainParams, type TerrainChange } from '../../shared/terrain/TerrainParams';
-import { TERRAIN_DEBUG_ELEVATION } from '@core/shaders/terrainSampleGLSL';
+import { TERRAIN_DEBUG_BASE_ELEVATION, TERRAIN_DEBUG_ELEVATION } from '@core/shaders/terrainSampleGLSL';
 
 /**
  * World application - the main tectonic plate simulation.
@@ -138,15 +138,17 @@ export class WorldApplication implements TabApplication {
   }
 
   /**
-   * Selects what the LOD view shows.  Terrain and Elevation are rendered by the
-   * terrain operation (Elevation being its grayscale debug view); the other
+   * Selects what the LOD view shows.  Terrain, Elevation and Base elevation are
+   * rendered by the terrain operation (the last two: grayscale debug views); the other
    * modes are flat tectonic overlays rendered by the tile operation.
    */
   private onColorModeChange(mode: LODColorMode): void {
     if (!this.lodTileRenderer || !this.patchOperation || !this.terrainPatchOperation) return;
 
-    if (mode === LODColorMode.TERRAIN || mode === LODColorMode.ELEVATION) {
-      this.terrainPatchOperation.setDebugMode(mode === LODColorMode.ELEVATION ? TERRAIN_DEBUG_ELEVATION : null);
+    if (mode === LODColorMode.TERRAIN || mode === LODColorMode.ELEVATION || mode === LODColorMode.BASE_ELEVATION) {
+      const debug = mode === LODColorMode.ELEVATION ? TERRAIN_DEBUG_ELEVATION
+                  : mode === LODColorMode.BASE_ELEVATION ? TERRAIN_DEBUG_BASE_ELEVATION : null;
+      this.terrainPatchOperation.setDebugMode(debug);
       this.lodTileRenderer.setPatchOperation(this.terrainPatchOperation);
     } else {
       this.patchOperation.setColorMode(mode);
