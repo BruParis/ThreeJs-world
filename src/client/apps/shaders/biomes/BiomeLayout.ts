@@ -2,8 +2,8 @@
  * Biome layout of the Shaders-tab patch — a fan of rays from a centre point.
  *
  * The rays cut the plane into sectors; each sector is assigned a biome.  A ray
- * between two sectors of different biomes is a biome boundary.  Until a centre
- * is placed there is no ray, and the whole patch is of the first sector's biome.
+ * between two sectors of different biomes is a biome boundary.  The default
+ * layout is a centre at the patch centre, no ray, and the standard biome.
  *
  * Coordinates are those of the Shaders-tab scene: x east, z south, in terrain
  * units, origin at the patch centre.  Ray angles are measured in that plane,
@@ -31,7 +31,7 @@ const MIN_RAY_SEPARATION = THREE.MathUtils.degToRad(2);
 export type BiomeLayoutChange = 'preview' | 'commit';
 
 export class BiomeLayout {
-  private _center: THREE.Vector2 | null = null;
+  private _center: THREE.Vector2 | null = new THREE.Vector2(0, 0);
   private _rays: number[] = [];
   private _sectorBiomes: number[] = [BIOME_STANDARD];
 
@@ -158,9 +158,9 @@ export class BiomeLayout {
     this.changed('commit');
   }
 
-  /** Removes the centre, the rays and the biome assignments. */
+  /** Back to the default layout: centre at the patch centre, no ray, standard biome. */
   clear(): void {
-    this._center = null;
+    this._center = new THREE.Vector2(0, 0);
     this._rays = [];
     this._sectorBiomes = [BIOME_STANDARD];
     this.changed('commit');

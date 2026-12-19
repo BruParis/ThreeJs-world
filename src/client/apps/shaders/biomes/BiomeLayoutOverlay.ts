@@ -68,13 +68,11 @@ export class BiomeLayoutOverlay {
     // ── Centre handle + one dot per sector, in its biome colour ──────────────
     const ppos: number[] = [c.x, y, c.y];
     const pcol: number[] = [CENTER_COLOR.r, CENTER_COLOR.g, CENTER_COLOR.b];
-    if (layout.rays.length > 0) {
-      for (let i = 0; i < layout.sectorCount; i++) {
-        const m = layout.sectorMarker(i, sectorMarkerRadius(patchSize))!;
-        const k = BIOME_COLORS[layout.sectorBiomes[i]] ?? [1, 0, 1];
-        ppos.push(m.x, y, m.y);
-        pcol.push(k[0], k[1], k[2]);
-      }
+    for (let i = 0; i < layout.sectorCount; i++) {
+      const m = layout.sectorMarker(i, sectorMarkerRadius(patchSize))!;
+      const k = BIOME_COLORS[layout.sectorBiomes[i]] ?? [1, 0, 1];
+      ppos.push(m.x, y, m.y);
+      pcol.push(k[0], k[1], k[2]);
     }
     setAttributes(this.points.geometry, ppos, pcol);
   }

@@ -14,6 +14,8 @@
  *
  * While dragging a handle the camera controls are locked; the layout is
  * updated in 'preview' mode and committed on release (the terrain re-bakes then).
+ *
+ * The sector dot under the cursor shows the name of its biome in a caption.
  */
 
 import * as THREE from 'three';
@@ -27,6 +29,8 @@ const CLICK_TOLERANCE_PX = 5;
 const PICK_CENTER_PX = 12;
 const PICK_MARKER_PX = 11;
 const PICK_RAY_PX    = 7;
+/** Height of the caption above its sector dot, px. */
+const CAPTION_OFFSET_PX = 12;
 
 type Hit =
   | { kind: 'none' }
@@ -46,6 +50,7 @@ export class BiomeEditor {
   private readonly raycaster = new THREE.Raycaster();
   private readonly plane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   private readonly tmp = new THREE.Vector3();
+  private readonly caption = createCaption();
 
   constructor(
     private readonly dom: HTMLElement,
@@ -59,12 +64,15 @@ export class BiomeEditor {
     dom.addEventListener('pointerdown', this.onDown, true);
     dom.addEventListener('pointermove', this.onMove, true);
     dom.addEventListener('pointerup', this.onUp, true);
+    dom.addEventListener('pointerleave', this.hideCaption);
+    document.body.append(this.caption);
   }
 
   get enabled(): boolean { return this._enabled; }
 
   setEnabled(v: boolean): void {
     this.endGesture();
+    this.hideCaption();
     this._enabled = v;
     this.dom.style.cursor = v ? 'crosshair' : '';
   }
@@ -74,6 +82,8 @@ export class BiomeEditor {
     this.dom.removeEventListener('pointerdown', this.onDown, true);
     this.dom.removeEventListener('pointermove', this.onMove, true);
     this.dom.removeEventListener('pointerup', this.onUp, true);
+    this.dom.removeEventListener('pointerleave', this.hideCaption);
+    this.caption.remove();
   }
 
   // ── Events ──────────────────────────────────────────────────────────────────
@@ -91,6 +101,7 @@ export class BiomeEditor {
     }
 
     const hit = this.pick(e);
+    this.hideCaption();
     if (e.button === 0 && hit.kind === 'center') {
       this.startDrag({ kind: 'dragCenter' }, e);
     } else if (e.button === 0 && hit.kind === 'ray') {
@@ -105,7 +116,9 @@ export class BiomeEditor {
     if (!this._enabled) return;
     const g = this.gesture;
     if (!g) {
-      this.dom.style.cursor = this.cursorFor(this.pick(e));
+      const hit = this.pick(e);
+      this.dom.style.cursor = this.cursorFor(hit);
+      this.showCaption(hit);
       return;
     }
     if (g.kind === 'click') return;
@@ -133,6 +146,7 @@ export class BiomeEditor {
     if (e.button !== g.button) return;
     if (Math.hypot(e.clientX - g.x, e.clientY - g.y) > CLICK_TOLERANCE_PX) return;
     this.click(g.button, g.hit, e);
+    this.showCaption(this.pick(e));
   };
 
   // ── Actions ─────────────────────────────────────────────────────────────────
@@ -170,6 +184,28 @@ export class BiomeEditor {
     if (this._enabled) this.dom.style.cursor = 'crosshair';
   }
 
+  // ── Caption ─────────────────────────────────────────────────────────────────
+
+  /** Shows the biome of the sector dot `hit` above the dot; hides the caption otherwise. */
+  private showCaption(hit: Hit): void {
+    const m = hit.kind === 'marker'
+      ? this.layout.sectorMarker(hit.sector, sectorMarkerRadius(this.getPatchSize()))
+      : null;
+    const s = m && this.toScreen(m.x, m.y);
+    if (hit.kind !== 'marker' || !s) {
+      this.hideCaption();
+      return;
+    }
+    this.caption.textContent = BIOME_NAMES[this.layout.sectorBiomes[hit.sector]] ?? '?';
+    this.caption.style.left = `${s.x}px`;
+    this.caption.style.top  = `${s.y - CAPTION_OFFSET_PX}px`;
+    this.caption.style.display = 'block';
+  }
+
+  private readonly hideCaption = () => {
+    this.caption.style.display = 'none';
+  };
+
   // ── Picking ─────────────────────────────────────────────────────────────────
 
   private cursorFor(hit: Hit): string {
@@ -194,12 +230,10 @@ export class BiomeEditor {
     if (Math.hypot(mx - m.x, my - m.y) <= PICK_CENTER_PX) return { kind: 'center' };
 
     const size = this.getPatchSize();
-    if (layout.rays.length > 0) {
-      for (let i = 0; i < layout.sectorCount; i++) {
-        const w = layout.sectorMarker(i, sectorMarkerRadius(size))!;
-        const s = this.toScreen(w.x, w.y);
-        if (s && Math.hypot(mx - s.x, my - s.y) <= PICK_MARKER_PX) return { kind: 'marker', sector: i };
-      }
+    for (let i = 0; i < layout.sectorCount; i++) {
+      const w = layout.sectorMarker(i, sectorMarkerRadius(size))!;
+      const s = this.toScreen(w.x, w.y);
+      if (s && Math.hypot(mx - s.x, my - s.y) <= PICK_MARKER_PX) return { kind: 'marker', sector: i };
     }
 
     let best = -1;
@@ -236,6 +270,25 @@ export class BiomeEditor {
     this.raycaster.setFromCamera(ndc, this.getCamera());
     return this.raycaster.ray.intersectPlane(this.plane, new THREE.Vector3());
   }
+}
+
+/** Small caption, centred horizontally on its anchor and above it. */
+function createCaption(): HTMLDivElement {
+  const el = document.createElement('div');
+  Object.assign(el.style, {
+    position:      'fixed',
+    display:       'none',
+    transform:     'translate(-50%, -100%)',
+    padding:       '1px 5px',
+    borderRadius:  '3px',
+    background:    'rgba(0, 0, 0, 0.7)',
+    color:         '#fff',
+    font:          '11px sans-serif',
+    whiteSpace:    'nowrap',
+    pointerEvents: 'none',
+    zIndex:        '1000',
+  });
+  return el;
 }
 
 function distToSegment(px: number, py: number, ax: number, ay: number, bx: number, by: number): number {
