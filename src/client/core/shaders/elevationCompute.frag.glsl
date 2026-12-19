@@ -5,9 +5,13 @@
 // Each texel is evaluated at a 3D position on the planet (see patchBake.glsl),
 // so the result does not depend on the shape of the patch grid.
 //
-// MRT output:
-//   location 0 — elevation texture
-//     R = rawElev [0,1]   GBA = surface gradient (3D tangent vector, per terrain unit)
+// The terrain is evaluated on the patch grid plus a ring of one texel around
+// it (uBakeBorder = 1).  The surface gradient is then taken
+// from the neighbouring texels by the gradient pass (elevationGradient.frag.glsl),
+// which also writes the final textures.
+//
+// MRT output (texture of uBakeSize + 2 texels per side):
+//   location 0 — R = rawElev [0,1] (GBA unused)
 //   location 1 — attribute texture
 //     R = ridgeMap [-1,1]  G = erosionDepth packed (×0.5+0.5)
 //     B = ocean weight [0,1]
@@ -20,14 +24,16 @@
 //
 // Biomes (see biome.glsl): the noise elevation is blended with the per-biome
 // parameters across the biome boundaries of the patch.
-// The gradient is taken on the blended elevation, so transitions shade correctly.
 //
 // Paintable parameters (see paintMaps.glsl): on the Shaders tab the user can
 // paint per-location values of the elevation and erosion parameters.
 //
 // Used as the fragment shader of a GLSL3 THREE.ShaderMaterial (TerrainPatchBaker).
 //
-// Defines (TerrainPatchBaker): BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN.
+// With BIOME_GRID_PASS defined, the shader is the biome grid pass instead
+// (location 0: R = blended base level, G = blended amp scale).
+//
+// Defines (TerrainPatchBaker): BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN, BIOME_GRID_PASS.
 
 #include "terrainSample.glsl"
 #include "patchBake.glsl"
@@ -84,56 +90,63 @@ layout(location = 2) out vec4 fragBase;
 #include "terrainNoise.glsl"
 #include "biome.glsl"
 
+// Biome grid (see TerrainPatchBaker): blended base level and amp scale on a
+// coarse grid of the patch, read bilinearly.  The base level slope is the
+// central difference of the grid over one grid step.
+uniform sampler2D uBiomeGridTex;    // r = base level, g = amp scale
+uniform float     uBiomeGridSize;   // grid points per side over the patch
+
+// Grid points beyond each patch edge: reaches one grid step beyond the ring
+// texel of the elevation pass.  Keep in sync with TerrainPatchBaker.
+const float BIOME_GRID_BORDER = 2.0;
+
+#ifdef BIOME_GRID_PASS
+
+void main() {
+  int own; float coast, W; float dist[BIOME_MAX];
+  biomeLocate(patchBakeDir(), own, coast, W, dist);
+  fragColor = vec4(biomeBlend(uBiomeBaseLevel, own, W, dist), biomeBlend(uBiomeAmpScale, own, W, dist), 0.0, 1.0);
+  fragAttr  = vec4(0.0);
+  fragBase  = vec4(0.0);
+}
+
+#else
+
+// Biome grid at the patch grid point `texel` of the elevation pass.
+vec2 biomeGridAt(vec2 texel) {
+  vec2 g = texel / max(uBakeSize - 1.0, vec2(1.0)) * (uBiomeGridSize - 1.0) + BIOME_GRID_BORDER;
+  return texture(uBiomeGridTex, (g + 0.5) / (uBiomeGridSize + 2.0 * BIOME_GRID_BORDER)).rg;
+}
+
 void main() {
   vec3 up = patchBakeDir();
   vec3 P  = up * uPlanetRadius;
 
-  // Sample 0 is the texel itself; samples 1..4 are the central differences of
-  // the surface gradient, along an orthonormal tangent basis, taken on the
-  // biome-blended elevation so transitions shade correctly.  The step is the
-  // texel footprint, so the gradient matches what the grid resolves.
-  vec3 t1, t2;
-  terrainTangentBasis(up, t1, t2);
-  float h = max(uTexelSize, 1e-6);
+  // Base level, its slope and the amp scale, from the biome grid.
+  vec2  texel = gl_FragCoord.xy - 0.5 - uBakeBorder;
+  float step  = (uBakeSize.x - 1.0) / max(uBiomeGridSize - 1.0, 1.0);   // one grid step, texels
+  vec2  grid  = biomeGridAt(texel);
+  float dA = biomeGridAt(texel + vec2(step, 0.0)).r - biomeGridAt(texel - vec2(step, 0.0)).r;
+  float dB = biomeGridAt(texel + vec2(0.0, step)).r - biomeGridAt(texel - vec2(0.0, step)).r;
+  float level      = grid.r;
+  float ampScale   = grid.g;
+  vec3  levelSlope = patchBakeGradient(texel, step, dA, dB);
 
-  // Biome boundary query first: the blended base level and amp scale feed the noise.
-  int   own[5];
-  float coast[5], W[5], level[5], ampScale[5];
-  for (int k = 0; k < 5 + uLoopGuard; k++) {
-    float s   = (k == 1 || k == 3) ? -1.0 : 1.0;
-    vec3  off = k == 0 ? vec3(0.0) : (k < 3 ? t1 : t2) * (s * h);
-    int bo; float bc, bw; float bd[BIOME_MAX];
-    biomeLocate(normalize(P + off), bo, bc, bw, bd);
-    own[k] = bo; coast[k] = bc; W[k] = bw;
-    level[k]    = biomeBlend(uBiomeBaseLevel, bo, bw, bd);
-    ampScale[k] = biomeBlend(uBiomeAmpScale,  bo, bw, bd);
-  }
-  vec3 levelSlope = (t1 * (level[2] - level[1]) + t2 * (level[4] - level[3])) / (2.0 * h);
+  // Coastline.
+  int own; float coast, W; float dist[BIOME_MAX];
+  biomeLocate(up, own, coast, W, dist);
 
-  float rawElev = 0.0, ridge = 0.0, erosionDepth = 0.0, baseNoise = 0.0;
-  float relief = 0.0, oceanWeight = 0.0;
-  float d1 = 0.0, d2 = 0.0;   // (right - left), (up - down)
-  for (int k = 0; k < 5 + uLoopGuard; k++) {
-    float s   = (k == 1 || k == 3) ? -1.0 : 1.0;
-    vec3  off = k == 0 ? vec3(0.0) : (k < 3 ? t1 : t2) * (s * h);
-    float e, r, ed, bn, b, rl, ow;
-    computeElevation(P + off, up, level[k], levelSlope, ampScale[k], e, r, ed, bn);
-    biomeSample(own[k], coast[k], W[k], e, b, rl, ow);
-    if (k == 0) {
-      rawElev = b; ridge = r; erosionDepth = ed; baseNoise = bn;
-      relief = rl; oceanWeight = ow;
-    } else if (k < 3) {
-      d1 += s * b;
-    } else {
-      d2 += s * b;
-    }
-  }
-  vec3 grad = (t1 * d1 + t2 * d2) / (2.0 * h);
+  // Terrain.
+  float e, ridge, erosionDepth, baseNoise, rawElev, relief, oceanWeight;
+  computeElevation(P, up, level, levelSlope, ampScale, e, ridge, erosionDepth, baseNoise);
+  biomeSample(own, coast, W, e, rawElev, relief, oceanWeight);
 
-  fragColor = packElevationChannel(rawElev, grad);
+  fragColor = vec4(rawElev, 0.0, 0.0, 1.0);
   fragAttr  = vec4(ridge * relief, erosionDepth * relief * 0.5 + 0.5, oceanWeight, baseNoise);
 
   float baseElev, baseRelief, baseOcean;
-  biomeSample(own[0], coast[0], W[0], level[0], baseElev, baseRelief, baseOcean);
-  fragBase = vec4(baseElev, paintLayer0(P).w * ampScale[0], 0.0, 1.0);
+  biomeSample(own, coast, W, level, baseElev, baseRelief, baseOcean);
+  fragBase = vec4(baseElev, paintLayer0(P).w * ampScale, 0.0, 1.0);
 }
+
+#endif

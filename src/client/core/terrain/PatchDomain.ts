@@ -21,11 +21,19 @@ import * as THREE from 'three';
 import { CubeFace, ProjectionManager } from '@core/geometry/SphereProjection';
 
 export interface PatchDomain {
-  /** Number of direction samples per side. */
+  /** Number of direction samples per side over the patch, (s, t) in [0, 1]. */
   res: number;
   /**
-   * Direction grid, RGBA float, row-major: texel (i, j) — i along s, j along t —
-   * is stored at index (j * res + i) * 4.  xyz = unit direction, w = 0.
+   * Extra direction samples on each side, outside the patch (same spacing).
+   * They let a bake pass evaluate the terrain slightly beyond the patch edges
+   * (e.g. the extra ring of points the elevation gradient is taken from).
+   */
+  margin: number;
+  /**
+   * Direction grid, RGBA float, row-major, (res + 2·margin) samples per side:
+   * texel (i, j) — i along s, j along t — is the direction at
+   * s = (i - margin) / (res - 1), t = (j - margin) / (res - 1), stored at index
+   * (j * (res + 2·margin) + i) * 4.  xyz = unit direction, w = 0.
    */
   dirs: Float32Array;
   /** Unit direction of the patch centre. */
@@ -75,12 +83,21 @@ export function cubeRectDir(rect: CubeFaceRect, s: number, t: number, out: THREE
 
 /**
  * Domain of a quadtree cell (or any rectangle of a cube face).
+ * `margin`: extra direction samples on each side (see PatchDomain.margin).
  */
-export function spherePatchDomain(rect: CubeFaceRect, res: number): PatchDomain {
+export function spherePatchDomain(rect: CubeFaceRect, res: number, margin = 1): PatchDomain {
   const tmp = new THREE.Vector3();
   // A cube face spans 2 units of u (or v) and a quarter of a great circle.
   const nominalArc = 0.5 * ((rect.u1 - rect.u0) + (rect.v1 - rect.v0)) * (Math.PI / 4);
-  return buildDomain(res, nominalArc, (s, t) => cubeRectDir(rect, s, t, tmp));
+  return buildDomain(res, margin, nominalArc, (s, t) => cubeRectDir(rect, s, t, tmp));
+}
+
+/**
+ * Direction samples needed on each side of a domain of `res` samples so that
+ * it reaches one texel beyond the patch edges of a bake of `texels` per side.
+ */
+export function patchDomainMargin(res: number, texels: number): number {
+  return Math.max(1, Math.ceil((res - 1) / Math.max(texels - 1, 1)));
 }
 
 // ── Tangent-plane patch ────────────────────────────────────────────────────────
@@ -147,22 +164,23 @@ export function tangentFrameRotation(frame: TangentFrame, out: THREE.Matrix3): T
  * `size` is the edge length of the square in units of the planet radius.
  * s runs east (+X), t runs south (+Z).
  */
-export function tangentPatchDomain(frame: TangentFrame, size: number, res: number): PatchDomain {
+export function tangentPatchDomain(frame: TangentFrame, size: number, res: number, margin = 1): PatchDomain {
   const tmp = new THREE.Vector3();
-  return buildDomain(res, size, (s, t) => tangentPlaneDir(frame, (s - 0.5) * size, (t - 0.5) * size, tmp));
+  return buildDomain(res, margin, size, (s, t) => tangentPlaneDir(frame, (s - 0.5) * size, (t - 0.5) * size, tmp));
 }
 
 // ── Shared ─────────────────────────────────────────────────────────────────────
 
 function buildDomain(
-  res: number, nominalArc: number, dirAt: (s: number, t: number) => THREE.Vector3,
+  res: number, margin: number, nominalArc: number, dirAt: (s: number, t: number) => THREE.Vector3,
 ): PatchDomain {
-  const dirs = new Float32Array(res * res * 4);
-  for (let j = 0; j < res; j++) {
-    const t = j / (res - 1);
-    for (let i = 0; i < res; i++) {
-      const d = dirAt(i / (res - 1), t);
-      const k = (j * res + i) * 4;
+  const side = res + 2 * margin;
+  const dirs = new Float32Array(side * side * 4);
+  for (let j = 0; j < side; j++) {
+    const t = (j - margin) / (res - 1);
+    for (let i = 0; i < side; i++) {
+      const d = dirAt((i - margin) / (res - 1), t);
+      const k = (j * side + i) * 4;
       dirs[k]     = d.x;
       dirs[k + 1] = d.y;
       dirs[k + 2] = d.z;
@@ -186,5 +204,5 @@ function buildDomain(
     arcT += a.angleTo(b);
   }
 
-  return { res, dirs, center, arcS, arcT, nominalArc };
+  return { res, margin, dirs, center, arcS, arcT, nominalArc };
 }

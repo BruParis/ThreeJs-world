@@ -11,7 +11,11 @@
  * (readElevation) for camera collision, physics, etc.
  *
  * Passes
- *   elevation — elevation + surface gradient, and erosion attributes (2 targets)
+ *   elevation — elevation + surface gradient, erosion attributes, base elevation
+ *               (3 targets).  Three shaders: the biome grid (base level and
+ *               amp scale, BIOME_GRID_SIZE), the terrain on the patch grid plus
+ *               a one-texel ring (scratch target), then the gradient from the
+ *               neighbouring texels.
  *   trees     — tree density; depends on the elevation pass and the elevation offset
  *   bump      — water wave gradient and tree canopy tilt (2 targets)
  *   detail    — detail noise value + gradient (only when detail noise is enabled)
@@ -27,11 +31,18 @@ import * as THREE from 'three';
 import { PerlinNoise3D } from '@core/noise/PerlinNoise';
 import patchBakeVert            from '@core/shaders/patchBake.vert.glsl';
 import elevationComputeFrag     from '@core/shaders/elevationCompute.frag.glsl';
+import elevationGradientFrag    from '@core/shaders/elevationGradient.frag.glsl';
 import treeDensityComputeFrag   from '@core/shaders/treeDensityCompute.frag.glsl';
 import bumpComputeFrag          from '@core/shaders/bumpCompute.frag.glsl';
 import detailNoiseComputeFrag   from '@core/shaders/detailNoiseCompute.frag.glsl';
 import { TERRAIN_GRASS_HEIGHT } from '@core/shaders/treeGLSL';
-import { PatchDomain, patchNominalSize, tangentFrameFromLatLon, type TangentFrame } from './PatchDomain';
+import {
+  PatchDomain,
+  patchDomainMargin,
+  patchNominalSize,
+  tangentFrameFromLatLon,
+  type TangentFrame,
+} from './PatchDomain';
 import {
   BIOME_STANDARD,
   BIOME_OCEAN,
@@ -66,6 +77,8 @@ export interface BakedPatch {
   readonly domain:     PatchDomain;
   readonly resolution: PatchBakeResolution;
   readonly dirTexture: THREE.DataTexture;
+  /** Biome grid: r = base level, g = amp scale (BIOME_GRID_SIZE + 2·BIOME_GRID_BORDER per side). */
+  readonly biomeGridTarget: THREE.WebGLRenderTarget;
   /** textures[0] = elevation + gradient, textures[1] = erosion attributes, textures[2].r = base elevation. */
   readonly elevationTarget: THREE.WebGLRenderTarget;
   readonly treeTarget:      THREE.WebGLRenderTarget;
@@ -114,6 +127,8 @@ export class TerrainPatchBaker {
   private readonly quad: THREE.Mesh;
 
   private readonly elevationMaterial: THREE.ShaderMaterial;
+  private readonly biomeGridMaterial: THREE.ShaderMaterial;
+  private readonly gradientMaterial:  THREE.ShaderMaterial;
   private readonly treeMaterial:      THREE.ShaderMaterial;
   private readonly bumpMaterial:      THREE.ShaderMaterial;
   private readonly detailMaterial:    THREE.ShaderMaterial;
@@ -133,12 +148,30 @@ export class TerrainPatchBaker {
    */
   biomeParamsFromNoise = false;
 
+  /** Points per side of the biome grid of a patch, over the patch. */
+  static readonly BIOME_GRID_SIZE = 17;
+  /** Biome grid points beyond each patch edge (BIOME_GRID_BORDER in elevationCompute.frag.glsl). */
+  private static readonly BIOME_GRID_BORDER = 2;
+
+  /**
+   * Direction samples a patch domain of `res` samples needs beyond each edge
+   * (PatchDomain.margin): one elevation texel, and the border of the biome grid.
+   */
+  static domainMargin(res: number, elevationTexels: number): number {
+    return Math.max(
+      patchDomainMargin(res, elevationTexels),
+      TerrainPatchBaker.BIOME_GRID_BORDER * patchDomainMargin(res, TerrainPatchBaker.BIOME_GRID_SIZE),
+    );
+  }
+
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
 
     const common = (): Record<string, THREE.IUniform> => ({
       uDirTex:       { value: null },
+      uDirMargin:    { value: 0 },
       uBakeSize:     { value: new THREE.Vector2(1, 1) },
+      uBakeBorder:   { value: 0 },
       uPlanetRadius: { value: 1 },
       uTexelSize:    { value: 1 },
       uBandTexel:    { value: 0 },
@@ -217,7 +250,26 @@ export class TerrainPatchBaker {
       uPaintSize:             { value: 1 },
       uPaintStep:             { value: 1 },
       uLoopGuard:             { value: 0 },
+      uBiomeGridTex:          { value: null },
+      uBiomeGridSize:         { value: TerrainPatchBaker.BIOME_GRID_SIZE },
     }, { BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN });
+
+    // Same shader and uniforms as the elevation pass, other main (BIOME_GRID_PASS).
+    this.biomeGridMaterial = new THREE.ShaderMaterial({
+      glslVersion:    THREE.GLSL3,
+      defines:        { BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN, BIOME_GRID_PASS: 1 },
+      uniforms:       this.elevationMaterial.uniforms,
+      vertexShader:   patchBakeVert,
+      fragmentShader: elevationComputeFrag,
+      depthTest:      false,
+      depthWrite:     false,
+    });
+
+    this.gradientMaterial = make(elevationGradientFrag, {
+      uRawTex: { value: null },
+      uAttrIn: { value: null },
+      uBaseIn: { value: null },
+    });
 
     this.emptyFloatTexture = new THREE.DataTexture(new Float32Array(4), 1, 1, THREE.RGBAFormat, THREE.FloatType);
     this.emptyFloatTexture.needsUpdate = true;
@@ -257,8 +309,13 @@ export class TerrainPatchBaker {
    * bakeAll (or the individual passes) afterwards.
    */
   createPatch(domain: PatchDomain, resolution: PatchBakeResolution): BakedPatch {
+    // The elevation bake reaches one texel beyond the patch edges.
+    if (domain.margin < TerrainPatchBaker.domainMargin(domain.res, resolution.elevation)) {
+      throw new Error('TerrainPatchBaker: the patch domain margin is too small for the elevation resolution');
+    }
+    const dirSide = domain.res + 2 * domain.margin;
     const dirTexture = new THREE.DataTexture(
-      domain.dirs as Float32Array<ArrayBuffer>, domain.res, domain.res,
+      domain.dirs as Float32Array<ArrayBuffer>, dirSide, dirSide,
       THREE.RGBAFormat, THREE.FloatType,
     );
     dirTexture.minFilter = THREE.LinearFilter;
@@ -270,6 +327,8 @@ export class TerrainPatchBaker {
       domain,
       resolution: { ...resolution },
       dirTexture,
+      biomeGridTarget: this.acquireTarget(
+        TerrainPatchBaker.BIOME_GRID_SIZE + 2 * TerrainPatchBaker.BIOME_GRID_BORDER, 1, THREE.FloatType),
       elevationTarget: this.acquireTarget(resolution.elevation, 3, THREE.FloatType),
       treeTarget:      this.acquireTarget(resolution.elevation, 1, THREE.HalfFloatType),
       bumpTarget:      this.acquireTarget(resolution.bump, 2, THREE.HalfFloatType),
@@ -306,6 +365,7 @@ export class TerrainPatchBaker {
     patch.biomes.edgeTexture?.dispose();
     patch.biomes = { defaultBiome: BIOME_STANDARD, edgeCount: 0, edgeTexture: null };
     patch.paint  = null;
+    this.releaseTarget(patch.biomeGridTarget);
     this.releaseTarget(patch.elevationTarget);
     this.releaseTarget(patch.treeTarget);
     this.releaseTarget(patch.bumpTarget);
@@ -324,6 +384,8 @@ export class TerrainPatchBaker {
     this.permTexture = null;
     this.emptyFloatTexture.dispose();
     this.elevationMaterial.dispose();
+    this.biomeGridMaterial.dispose();
+    this.gradientMaterial.dispose();
     this.treeMaterial.dispose();
     this.bumpMaterial.dispose();
     this.detailMaterial.dispose();
@@ -344,8 +406,10 @@ export class TerrainPatchBaker {
    * With `rect`, only those texels are re-baked; the rest is kept.
    */
   bakeElevation(patch: BakedPatch, params: TerrainParams, rect?: TexelRect): void {
+    const n = patch.resolution.elevation;
     const u = this.elevationMaterial.uniforms;
-    this.setCommonUniforms(u, patch, patch.resolution.elevation, params);
+    this.setCommonUniforms(u, patch, n, params);
+    u.uBakeBorder.value = 1;
 
     u.uPermTex.value          = this.getPermTexture(params.noiseParams.seed);
     u.uNoiseType.value        = params.noiseType;
@@ -413,7 +477,29 @@ export class TerrainPatchBaker {
       u.uPaintStep.value = paint.stepUnits;
     }
 
-    this.render(this.elevationMaterial, patch.elevationTarget, rect);
+    // Biome grid (always the whole patch), then the terrain on the patch grid
+    // + a one-texel ring, into a scratch target; the rect grows by that ring
+    // (scratch texel = patch texel + 1).
+    this.setCommonUniforms(u, patch, TerrainPatchBaker.BIOME_GRID_SIZE, params);
+    u.uBakeBorder.value = TerrainPatchBaker.BIOME_GRID_BORDER;
+    this.render(this.biomeGridMaterial, patch.biomeGridTarget);
+
+    this.setCommonUniforms(u, patch, n, params);
+    u.uBakeBorder.value = 1;
+    u.uBiomeGridTex.value = patch.biomeGridTarget.texture;
+    const scratch = this.acquireTarget(n + 2, 3, THREE.FloatType);
+    const scratchRect = rect && { x: rect.x, y: rect.y, w: rect.w + 2, h: rect.h + 2 };
+    this.render(this.elevationMaterial, scratch, scratchRect);
+
+    // Gradient from the neighbouring texels, and the final textures.
+    const g = this.gradientMaterial.uniforms;
+    this.setCommonUniforms(g, patch, n, params);
+    g.uRawTex.value = scratch.textures[0];
+    g.uAttrIn.value = scratch.textures[1];
+    g.uBaseIn.value = scratch.textures[2];
+    this.render(this.gradientMaterial, patch.elevationTarget, rect);
+    this.releaseTarget(scratch);
+
     this.bakeTreeDensity(patch, params, rect);
   }
 
@@ -510,7 +596,9 @@ export class TerrainPatchBaker {
   ): void {
     const texel = TerrainPatchBaker.texelSize(patch, texels, params);
     u.uDirTex.value = patch.dirTexture;
+    u.uDirMargin.value = patch.domain.margin;
     (u.uBakeSize.value as THREE.Vector2).set(texels, texels);
+    u.uBakeBorder.value = 0;
     u.uPlanetRadius.value = params.planetRadiusUnits;
     u.uTexelSize.value    = texel;
     u.uBandTexel.value    = params.bandLimit ? texel : 0;

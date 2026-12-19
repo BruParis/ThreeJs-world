@@ -116,7 +116,9 @@ export class TerrainMesh {
 
     // Patch size as a fraction of the planet radius — the unit of the tangent plane.
     const sizeInRadii = p.patchSize / p.planetRadiusUnits;
-    const domain = tangentPatchDomain(this.frame, sizeInRadii, DIRECTION_GRID_RES);
+    const domain = tangentPatchDomain(
+      this.frame, sizeInRadii, DIRECTION_GRID_RES, TerrainPatchBaker.domainMargin(DIRECTION_GRID_RES, totalVerts),
+    );
 
     this.patch = this.baker.createPatch(domain, {
       elevation: totalVerts,

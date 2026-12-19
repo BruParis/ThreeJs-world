@@ -127,7 +127,8 @@ export class TerrainPatchOperation implements IPatchOperation {
   createPatch(spec: QuadrantSpec, wireframe: boolean): THREE.Object3D | null {
     const params = this.params;
 
-    const domain = spherePatchDomain(spec, TerrainPatchOperation.DIRECTION_GRID_RES);
+    const res    = TerrainPatchOperation.DIRECTION_GRID_RES;
+    const domain = spherePatchDomain(spec, res, TerrainPatchBaker.domainMargin(res, this.elevationResolution));
     const baked  = this.baker.createPatch(domain, {
       elevation: this.elevationResolution,
       bump:      this.bumpResolution,
