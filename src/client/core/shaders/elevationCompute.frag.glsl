@@ -31,7 +31,8 @@
 // Used as the fragment shader of a GLSL3 THREE.ShaderMaterial (TerrainPatchBaker).
 //
 // With BIOME_GRID_PASS defined, the shader is the biome grid pass instead
-// (location 0: R = blended base level, G = blended amp scale).
+// (location 0: R = blended base level, G = blended amp scale, B = distance to
+// the nearest boundary, radians).
 //
 // Defines (TerrainPatchBaker): BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN, BIOME_GRID_PASS.
 
@@ -90,11 +91,11 @@ layout(location = 2) out vec4 fragBase;
 #include "terrainNoise.glsl"
 #include "biome.glsl"
 
-// Biome grid (see TerrainPatchBaker): blended base level and amp scale on a
-// coarse grid of the patch, read bilinearly.  The base level slope is the
+// Biome grid (see TerrainPatchBaker): blended base level, amp scale and
+// distance to the nearest boundary on a coarse grid of the patch, read
+// bilinearly.  The base level slope is the
 // central difference of the grid over one grid step.
-uniform sampler2D uBiomeGridTex;    // r = base level, g = amp scale
-uniform float     uBiomeGridSize;   // grid points per side over the patch
+uniform sampler2D uBiomeGridTex;    // r = base level, g = amp scale, b = boundary distance
 
 // Grid points beyond each patch edge: reaches one grid step beyond the ring
 // texel of the elevation pass.  Keep in sync with TerrainPatchBaker.
@@ -104,8 +105,8 @@ const float BIOME_GRID_BORDER = 2.0;
 
 void main() {
   int own; float coast, W; float dist[BIOME_MAX];
-  biomeLocate(patchBakeDir(), own, coast, W, dist);
-  fragColor = vec4(biomeBlend(uBiomeBaseLevel, own, W, dist), biomeBlend(uBiomeAmpScale, own, W, dist), 0.0, 1.0);
+  biomeLocate(patchBakeDir(), -1.0, own, coast, W, dist);
+  fragColor = vec4(biomeBlend(uBiomeBaseLevel, own, W, dist), biomeBlend(uBiomeAmpScale, own, W, dist), dist[own], 1.0);
   fragAttr  = vec4(0.0);
   fragBase  = vec4(0.0);
 }
@@ -113,9 +114,9 @@ void main() {
 #else
 
 // Biome grid at the patch grid point `texel` of the elevation pass.
-vec2 biomeGridAt(vec2 texel) {
+vec3 biomeGridAt(vec2 texel) {
   vec2 g = texel / max(uBakeSize - 1.0, vec2(1.0)) * (uBiomeGridSize - 1.0) + BIOME_GRID_BORDER;
-  return texture(uBiomeGridTex, (g + 0.5) / (uBiomeGridSize + 2.0 * BIOME_GRID_BORDER)).rg;
+  return texture(uBiomeGridTex, (g + 0.5) / (uBiomeGridSize + 2.0 * BIOME_GRID_BORDER)).rgb;
 }
 
 void main() {
@@ -125,7 +126,7 @@ void main() {
   // Base level, its slope and the amp scale, from the biome grid.
   vec2  texel = gl_FragCoord.xy - 0.5 - uBakeBorder;
   float step  = (uBakeSize.x - 1.0) / max(uBiomeGridSize - 1.0, 1.0);   // one grid step, texels
-  vec2  grid  = biomeGridAt(texel);
+  vec3  grid  = biomeGridAt(texel);
   float dA = biomeGridAt(texel + vec2(step, 0.0)).r - biomeGridAt(texel - vec2(step, 0.0)).r;
   float dB = biomeGridAt(texel + vec2(0.0, step)).r - biomeGridAt(texel - vec2(0.0, step)).r;
   float level      = grid.r;
@@ -134,7 +135,7 @@ void main() {
 
   // Coastline.
   int own; float coast, W; float dist[BIOME_MAX];
-  biomeLocate(up, own, coast, W, dist);
+  biomeLocate(up, grid.b, own, coast, W, dist);
 
   // Terrain.
   float e, ridge, erosionDepth, baseNoise, rawElev, relief, oceanWeight;

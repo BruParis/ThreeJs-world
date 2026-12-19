@@ -11,7 +11,7 @@ void main() {
     float s   = (k == 1 || k == 3) ? -1.0 : 1.0;
     vec3  off = k == 0 ? vec3(0.0) : (k < 3 ? t1 : t2) * (s * h);
     int own; float coast, W; float dist[BIOME_MAX];
-    biomeLocate(normalize(P + off), own, coast, W, dist);
+    biomeLocate(normalize(P + off), -1.0, own, coast, W, dist);
     acc += vec4(biomeBlend(uBiomeBaseLevel, own, W, dist), coast, W, float(own));
   }
   fragColor = acc;
