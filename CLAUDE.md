@@ -3,7 +3,6 @@
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
 ## Project Overview
-
 This is a Three.js + TypeScript boilerplate project that implements a tectonic plate simulation using halfedge data structures. 
 The project has evolved from a basic Three.js boilerplate into a specialized visualization tool for spherical tessellation and plate tectonics modeling.
 As the project develops, algorithms, data structures, and similar components should be progressively encapsulated into self-contained, reusable modules.
@@ -263,3 +262,12 @@ This repository has multiple feature branches (stats, statsgui, socketio, cannon
 - Avoid nested patterns in code.
 - For all things regarding tiles, use whenever possible variables that are invariant to subdivision of
 the sphere in tiles. For example, favour variable related to kilometer "real world" distances.
+
+# Benchmark
+
+Shader benchmarking at tools/shader-bench.
+```shell
+cd tools/shader-bench
+source .venv/bin/activate
+python bench.py
+```

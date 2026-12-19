@@ -28,5 +28,9 @@ Thumbs.db
 
 # Environment
 .env
+.venv/
 .env.local
 .env.*.local
+
+# python
+.dmypy.json
