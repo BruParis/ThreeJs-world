@@ -276,6 +276,11 @@ export class TerrainParams {
    * land boundaries like the base level.
    */
   biomeAmpScale: BiomeValues = landBiomeValues(1.0);
+  /**
+   * Land biomes: minimum elevation above sea level, km.  The terrain
+   * below twice this height is damped towards it (biomeSample).
+   */
+  landMinElevationKm = 0.02;
 
   // ── Derived scale values ────────────────────────────────────────────────────
 
@@ -308,14 +313,16 @@ export class TerrainParams {
    *   oceanFloor  = raw elevation of the ocean floor
    *   level[b]    = base level of the noise (land biomes; ocean: Standard, unused)
    *   ampScale[b] = multiplier of the noise amp (land biomes; ocean: 0)
+   *   landFloor   = minimum elevation above sea level of the land biomes, raw
    * The raw elevation is shifted by elevationOffset at render time, so the
    * ocean floor compensates for it.
    */
-  biomeElevationParams(): { oceanFloor: number; level: number[]; ampScale: number[] } {
+  biomeElevationParams(): { oceanFloor: number; level: number[]; ampScale: number[]; landFloor: number } {
     return {
       oceanFloor: this.seaLevel - this.oceanFloorDepth - this.elevationOffset,
       level:      biomeArray(this.biomeBaseLevel, this.biomeBaseLevel[BIOME_STANDARD]),
       ampScale:   biomeArray(this.biomeAmpScale, 0),   // no noise amplitude in the ocean
+      landFloor:  this.landMinElevationKm / this.elevationAmplitudeKm,
     };
   }
 

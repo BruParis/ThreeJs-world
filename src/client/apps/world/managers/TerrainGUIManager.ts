@@ -85,6 +85,30 @@ export class TerrainGUIManager {
       label: 'km / unit', readonly: true, format: (v: number) => v.toFixed(0),
     });
 
+    const toggles = {
+      erosion:         params.erosionEnabled,
+      erosionStrength: params.erosionStrength,
+      trees:           params.treeEnabled,
+      detailNoise:     params.detailNoiseEnabled,
+    };
+
+    const erosionFolder = this.pane.addFolder({ title: 'Erosion' });
+    erosionFolder.addBinding(toggles, 'erosion', { label: 'Enabled' })
+      .on('change', ({ value }) => { params.erosionEnabled = value; params.notify('elevation'); });
+    let strengthTimer: ReturnType<typeof setTimeout> | null = null;
+    erosionFolder.addBinding(toggles, 'erosionStrength', {
+      label: 'Strength', min: 0.0, max: 0.5, step: 0.01,
+    }).on('change', ({ value }) => {
+      params.erosionStrength = value;
+      if (strengthTimer !== null) clearTimeout(strengthTimer);
+      strengthTimer = setTimeout(() => { strengthTimer = null; params.notify('elevation'); }, 300);
+    });
+
+    this.pane.addBinding(toggles, 'trees', { label: 'Trees' })
+      .on('change', ({ value }) => { params.treeEnabled = value; params.notify('trees'); });
+    this.pane.addBinding(toggles, 'detailNoise', { label: 'Detail noise' })
+      .on('change', ({ value }) => { params.detailNoiseEnabled = value; params.notify('detail'); });
+
     this.pane.addBinding(state, 'more', { label: 'Other settings', readonly: true });
 
     // Where the Shaders-tab patch lies on the planet, to compare both tabs.

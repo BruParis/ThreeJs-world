@@ -238,6 +238,7 @@ export class TerrainPatchBaker {
       uBiomeOceanFloor:       { value: 0 },
       uBiomeBaseLevel:        { value: new Array<number>(BIOME_MAX).fill(0) },
       uBiomeAmpScale:         { value: new Array<number>(BIOME_MAX).fill(1) },
+      uBiomeLandFloor:        { value: 0 },
       uBiomeSeaRaw:           { value: 0 },
       uPaintEnabled:          { value: 0 },
       uPaintTex0:             { value: null },
@@ -461,6 +462,7 @@ export class TerrainPatchBaker {
     u.uBiomeOceanFloor.value = elev.oceanFloor;
     u.uBiomeBaseLevel.value  = elev.level;
     u.uBiomeAmpScale.value   = elev.ampScale;
+    u.uBiomeLandFloor.value  = elev.landFloor;
     u.uBiomeSeaRaw.value    = params.seaLevel - params.elevationOffset;
 
     const paint = patch.paint;

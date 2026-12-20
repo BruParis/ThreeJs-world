@@ -55,6 +55,8 @@ uniform float uBiomeOceanFloor;
 //   amp scale  — multiplier of the noise amp (ocean: 0)
 uniform float uBiomeBaseLevel[BIOME_MAX];
 uniform float uBiomeAmpScale[BIOME_MAX];
+// Land biomes: minimum elevation above sea level (raw).
+uniform float uBiomeLandFloor;
 
 uniform float uBiomeSeaRaw;      // sea level, raw elevation (seaLevel - offset)
 uniform float uBiomeGridSize;    // biome grid points per side over the patch
@@ -208,6 +210,8 @@ float biomeBlend(float values[BIOME_MAX], int own, float W, float dist[BIOME_MAX
 // elevation e (already at the blended base level).
 //   ocean: from sea level at the coast down to the ocean floor
 //   land : from sea level at the coast up to e
+// On land, e is first damped towards the floor f = sea + uBiomeLandFloor:
+// unchanged above f + k, and f + k·exp((e - f - k) / k) below (k = uBiomeLandFloor).
 void biomeSample(int own, float coast, float W, float e,
                  out float elev, out float relief, out float oceanWeight) {
   float sea = uBiomeSeaRaw;
@@ -220,6 +224,10 @@ void biomeSample(int own, float coast, float W, float e,
     oceanWeight = 0.5 + 0.5 * r;
     return;
   }
+
+  float k = uBiomeLandFloor;
+  float t = sea + 2.0 * k;
+  if (k > 0.0 && e < t) e = sea + k + k * exp((e - t) / k);
 
   float r = coast < 1e8 ? smoothstep(0.0, W, coast) : 1.0;
   elev        = clamp(sea + (e - sea) * r, 0.0, 1.0);

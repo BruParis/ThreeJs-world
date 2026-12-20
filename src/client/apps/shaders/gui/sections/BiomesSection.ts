@@ -82,7 +82,9 @@ export function addBiomesSection(pane: Pane, ctx: GUIContext, biomes: BiomeGUICo
   // One folder per biome, holding the parameters specific to it.
 
   const typesFolder = pane.addFolder({ title: 'Biome types', expanded: false });
-  const biomeState: Record<string, number> = { oceanDepth: P.oceanFloorDepth };
+  const biomeState: Record<string, number> = { oceanDepth: P.oceanFloorDepth, landMinKm: P.landMinElevationKm };
+  typesFolder.addBinding(biomeState, 'landMinKm', { label: 'Land min elevation (km)', min: 0.0, max: 0.5, step: 0.005 })
+    .on('change', ({ value }) => { P.landMinElevationKm = value; upd.elevation(); });
   for (const [idStr, name] of Object.entries(BIOME_NAMES)) {
     const id = Number(idStr);
     const f = typesFolder.addFolder({ title: name, expanded: id === BIOME_OCEAN });
