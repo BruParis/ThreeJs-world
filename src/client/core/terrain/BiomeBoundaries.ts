@@ -36,12 +36,10 @@ export const BIOME_BASIN            = 6;
 export const BIOME_MAGMATIC         = 7;
 export const BIOME_EXTENDED_CRUST   = 8;
 export const BIOME_IGNEOUS_PROVINCE = 9;
-export const BIOME_OCEANIC_RIDGE    = 10;
-export const BIOME_OCEANIC_PLATEAU  = 11;
-export const BIOME_OROGEN_LOW       = 12;
-export const BIOME_OROGEN_MODERATE  = 13;
-export const BIOME_OROGEN_HIGH      = 14;
-export const BIOME_OROGEN_VERY_HIGH = 15;
+export const BIOME_OROGEN_LOW       = 10;
+export const BIOME_OROGEN_MODERATE  = 11;
+export const BIOME_OROGEN_HIGH      = 12;
+export const BIOME_OROGEN_VERY_HIGH = 13;
 
 /** Maximum number of biome ids the shader handles. */
 export const BIOME_MAX = 16;
@@ -57,8 +55,6 @@ export const BIOME_NAMES: Record<number, string> = {
   [BIOME_MAGMATIC]:         'Magmatic',
   [BIOME_EXTENDED_CRUST]:   'Extended crust',
   [BIOME_IGNEOUS_PROVINCE]: 'Igneous province',
-  [BIOME_OCEANIC_RIDGE]:    'Oceanic ridge',
-  [BIOME_OCEANIC_PLATEAU]:  'Oceanic plateau',
   [BIOME_OROGEN_LOW]:       'Orogen (low)',
   [BIOME_OROGEN_MODERATE]:  'Orogen (moderate)',
   [BIOME_OROGEN_HIGH]:      'Orogen (high)',
@@ -77,8 +73,6 @@ export const BIOME_COLORS: Record<number, [number, number, number]> = {
   [BIOME_MAGMATIC]:         [0.80, 0.30, 0.20],
   [BIOME_EXTENDED_CRUST]:   [0.60, 0.40, 0.60],
   [BIOME_IGNEOUS_PROVINCE]: [0.60, 0.20, 0.80],
-  [BIOME_OCEANIC_RIDGE]:    [0.40, 0.80, 0.90],
-  [BIOME_OCEANIC_PLATEAU]:  [0.30, 0.45, 0.70],
   [BIOME_OROGEN_LOW]:       [0.70, 1.00, 1.00],
   [BIOME_OROGEN_MODERATE]:  [0.40, 0.90, 0.95],
   [BIOME_OROGEN_HIGH]:      [0.15, 0.75, 0.90],

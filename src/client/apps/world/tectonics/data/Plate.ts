@@ -323,8 +323,6 @@ export enum GeologicalType {
   IGNEOUS_PROVINCE = 'igneous_province',
   // Oceanic Types
   OCEANIC_CRUST = 'oceanic_crust',
-  OCEANIC_RIDGE = 'oceanic_ridge',
-  OCEANIC_PLATEAU = 'oceanic_plateau',
 }
 
 export class BoundaryEdge {

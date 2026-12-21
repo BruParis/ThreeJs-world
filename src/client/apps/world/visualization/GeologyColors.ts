@@ -12,12 +12,10 @@ export const GEOLOGICAL_TYPE_BASE_COLORS: Record<GeologicalType, [number, number
   [GeologicalType.ANCIENT_OROGEN]: [0.1, 0.5, 0.5],    // Teal (old eroded mountains)
   [GeologicalType.FOLD_AND_THRUST]: [0.3, 0.7, 0.4],   // Rust/amber (transpressional ridges along transforms)
   [GeologicalType.BASIN]: [0.6, 0.6, 0.9],             // Light blue (sedimentary basins)
-  [GeologicalType.MAGMATIC]: [0.5, 0.5, 0.5],          // Grey (default)
+  [GeologicalType.MAGMATIC]: [0.9, 0.1, 0.1],          // Red (volcanic arcs, intrusions)
   [GeologicalType.EXTENDED_CRUST]: [0.6, 0.4, 0.6],    // Purple (rifted/thinned continental crust)
   [GeologicalType.IGNEOUS_PROVINCE]: [0.6, 0.2, 0.8],  // Purple (large igneous provinces / flood basalts)
   [GeologicalType.OCEANIC_CRUST]: [0.1, 0.2, 0.6],     // Blue (oceanic floor)
-  [GeologicalType.OCEANIC_RIDGE]: [0.5, 0.5, 0.5],     // Grey (default)
-  [GeologicalType.OCEANIC_PLATEAU]: [0.5, 0.5, 0.5],   // Grey (default)
 };
 
 /**

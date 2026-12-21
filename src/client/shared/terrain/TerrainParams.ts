@@ -59,8 +59,6 @@ import {
   BIOME_MAX,
   BIOME_NAMES,
   BIOME_OCEAN,
-  BIOME_OCEANIC_PLATEAU,
-  BIOME_OCEANIC_RIDGE,
   BIOME_OROGEN_HIGH,
   BIOME_OROGEN_LOW,
   BIOME_OROGEN_MODERATE,
@@ -258,9 +256,7 @@ export class TerrainParams {
     [BIOME_STANDARD]:         0.43,
     [BIOME_BASIN]:            0.40,   // sedimentary lowlands
     [BIOME_EXTENDED_CRUST]:   0.40,   // thinned, rifted crust
-    [BIOME_OCEANIC_RIDGE]:    0.41,
     [BIOME_PLATFORM]:         0.42,
-    [BIOME_OCEANIC_PLATEAU]:  0.42,
     [BIOME_SHIELD]:           0.43,   // old, flat cratons
     [BIOME_IGNEOUS_PROVINCE]: 0.45,   // flood-basalt plateaus
     [BIOME_ANCIENT_OROGEN]:   0.47,   // worn-down mountains

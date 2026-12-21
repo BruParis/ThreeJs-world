@@ -1,4 +1,4 @@
-import { TabManager, WorldApplication, QuadTreeApplication, TerrainApplication } from './tabs';
+import { TabManager, WorldApplication, QuadTreeApplication, TerrainApplication, BiomeApplication } from './tabs';
 
 // Create tab manager
 const tabManager = new TabManager();
@@ -7,3 +7,4 @@ const tabManager = new TabManager();
 tabManager.register('terrain', 'Terrain', new TerrainApplication());
 tabManager.register('world', 'World', new WorldApplication());
 tabManager.register('quadtree', 'QuadTree', new QuadTreeApplication());
+tabManager.register('biome', 'Biome', new BiomeApplication());

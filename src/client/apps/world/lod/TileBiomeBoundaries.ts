@@ -21,8 +21,6 @@ import {
   BIOME_IGNEOUS_PROVINCE,
   BIOME_MAGMATIC,
   BIOME_OCEAN,
-  BIOME_OCEANIC_PLATEAU,
-  BIOME_OCEANIC_RIDGE,
   BIOME_OROGEN_HIGH,
   BIOME_OROGEN_LOW,
   BIOME_OROGEN_MODERATE,
@@ -56,8 +54,6 @@ const GEOLOGY_BIOMES: Record<GeologicalType, number> = {
   [GeologicalType.EXTENDED_CRUST]:   BIOME_EXTENDED_CRUST,
   [GeologicalType.IGNEOUS_PROVINCE]: BIOME_IGNEOUS_PROVINCE,
   [GeologicalType.OCEANIC_CRUST]:    BIOME_OCEAN,
-  [GeologicalType.OCEANIC_RIDGE]:    BIOME_OCEANIC_RIDGE,
-  [GeologicalType.OCEANIC_PLATEAU]:  BIOME_OCEANIC_PLATEAU,
 };
 
 /** Biome of an orogen tile, by the intensity assigned to it. */
