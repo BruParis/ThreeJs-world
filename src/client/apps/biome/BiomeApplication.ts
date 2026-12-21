@@ -1,9 +1,8 @@
 import { TabApplication } from '../../tabs/TabManager';
 import { GeologicalIntensity, GeologicalType } from '../world/tectonics/data/Plate';
 import { getGeologicalColor } from '../world/visualization/GeologyColors';
-import {
-  CLIMATE_GROUPS, ClimateGroup, ClimateType, GEOLOGY_ROWS, OROGEN_ROWS,
-} from '../../shared/biome/BiomeMatrix';
+import { GEOLOGY_ROWS, OROGEN_ROWS } from '../../shared/biome/BiomeMatrix';
+import { CLIMATE_GROUPS, ClimateGroup, ClimateType } from '../../shared/biome/Climate';
 
 const OROGEN_MARK = '*';
 const PANEL_WIDTH = 320;

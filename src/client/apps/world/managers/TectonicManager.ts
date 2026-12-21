@@ -16,6 +16,7 @@ import {
 import { recomputeOrogenyForBoundary } from '../tectonics/simulation/Orogeny';
 import { getPlateColor, PlateDisplayMode } from '../visualization/PlateColors';
 import { getGeologicalColor } from '../visualization/GeologyColors';
+import { CLIMATE_TYPES } from '../../../shared/biome/Climate';
 import {
   splitPlateFromTile,
   transferTileToPlate,
@@ -38,6 +39,7 @@ export class TectonicManager {
   private plateDisplayMode: PlateDisplayMode = PlateDisplayMode.CATEGORY;
   private netRotation: THREE.Vector3 = new THREE.Vector3(0, 0, 0);
   private geologyDisplayEnabled: boolean = false;
+  private climateDisplayEnabled: boolean = false;
   private recomputeOrogenyMode: boolean = false;
 
   // Callback for when noise display should be checked
@@ -96,6 +98,11 @@ export class TectonicManager {
       return;
     }
 
+    if (this.climateDisplayEnabled) {
+      this.colorTectonicSystemByClimate();
+      return;
+    }
+
     if (this.plateDisplayMode === PlateDisplayMode.CATEGORY) {
       this.colorTectonicSystemByCategory();
     } else {
@@ -108,6 +115,14 @@ export class TectonicManager {
    */
   public setGeologyDisplayEnabled(enabled: boolean): void {
     this.geologyDisplayEnabled = enabled;
+    this.refreshPlateDisplay();
+  }
+
+  /**
+   * Sets whether climate display is enabled and refreshes visualization.
+   */
+  public setClimateDisplayEnabled(enabled: boolean): void {
+    this.climateDisplayEnabled = enabled;
     this.refreshPlateDisplay();
   }
 
@@ -408,6 +423,39 @@ export class TectonicManager {
           const origFaceIdx = dualMesh.geometry.userData.halfedge2FaceMap.get(auxHe.id);
           if (origFaceIdx !== undefined) {
             assignColorToTriangle(dualMesh.geometry, origFaceIdx, geoColor);
+          } else {
+            console.warn('No face found for halfedge id:', auxHe.id);
+          }
+        }
+      }
+    }
+  }
+
+  /**
+   * Colors the tectonic system by the climate type of each tile.
+   */
+  public colorTectonicSystemByClimate(): void {
+    const dualMesh = this.visualizationManager.getDualMesh();
+
+    if (!dualMesh) {
+      console.warn('No dual mesh available for coloring climates.');
+      return;
+    }
+
+    if (!this.tectonicSystem) {
+      console.warn('No tectonic plate system available.');
+      return;
+    }
+
+    for (const plate of this.tectonicSystem.plates) {
+      for (const tile of plate.tiles) {
+        const [r, g, b] = CLIMATE_TYPES[tile.climate].color;
+        const climateColor = new THREE.Color(r, g, b);
+
+        for (const auxHe of tile.loop()) {
+          const origFaceIdx = dualMesh.geometry.userData.halfedge2FaceMap.get(auxHe.id);
+          if (origFaceIdx !== undefined) {
+            assignColorToTriangle(dualMesh.geometry, origFaceIdx, climateColor);
           } else {
             console.warn('No face found for halfedge id:', auxHe.id);
           }

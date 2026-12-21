@@ -84,6 +84,7 @@ export class GUIManager {
       options: {
         Plate:     LODColorMode.PLATE,
         Geology:   LODColorMode.GEOLOGY,
+        Climate:   LODColorMode.CLIMATE,
         Elevation: LODColorMode.ELEVATION,
         Terrain:   LODColorMode.TERRAIN,
         'Base elevation': LODColorMode.BASE_ELEVATION,
@@ -92,12 +93,14 @@ export class GUIManager {
       },
     }).on('change', ({ value }) => {
       const isGeology = value === LODColorMode.GEOLOGY;
+      const isClimate = value === LODColorMode.CLIMATE;
       const isTerrain = value === LODColorMode.TERRAIN;
       this.tectonicManager.setGeologyDisplayEnabled(isGeology);
+      this.tectonicManager.setClimateDisplayEnabled(isClimate);
       // In terrain mode suppress the plate overlay (dual mesh is hidden anyway in LOD,
       // but keeping the state consistent avoids surprises when toggling modes).
       this.tectonicManager.setPlateDisplayMode(
-        (isGeology || isTerrain) ? PlateDisplayMode.NONE : PlateDisplayMode.CATEGORY,
+        (isGeology || isClimate || isTerrain) ? PlateDisplayMode.NONE : PlateDisplayMode.CATEGORY,
       );
       this.onColorModeChange?.(value);
     });

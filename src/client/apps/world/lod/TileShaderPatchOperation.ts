@@ -1,7 +1,7 @@
 /**
  * Shader-based LOD patch operation for tectonic tile visualization.
  *
- * Renders the tectonic data (plate, geology) as a flat overlay on the sphere.
+ * Renders the tile data (plate, geology, climate) as a flat overlay on the sphere.
  * Terrain relief is the job of TerrainPatchOperation.
  *
  * For each visible quadrant, this operation:
@@ -25,6 +25,7 @@ import { Tile } from '../tectonics/data/Plate';
 import { getPlateColor } from '../visualization/PlateColors';
 import { collectQuadrantTiles } from './TileBiomeBoundaries';
 import { getGeologicalColor } from '../visualization/GeologyColors';
+import { CLIMATE_TYPES } from '../../../shared/biome/Climate';
 import { IPatchOperation } from './IPatchOperation';
 import { tileVertexShader } from './shaders/tileVert';
 import { tileFragmentShader } from './shaders/tileFrag';
@@ -33,12 +34,13 @@ import { tileFragmentShader } from './shaders/tileFrag';
 
 /**
  * What the LOD view shows.
- *   PLATE / GEOLOGY / LOD  — flat data overlays, rendered by TileShaderPatchOperation
+ *   PLATE / GEOLOGY / CLIMATE / LOD  — flat data overlays, rendered by TileShaderPatchOperation
  *   TERRAIN / ELEVATION / BASE_ELEVATION / BASE_AMPLITUDE — the shader terrain, rendered by TerrainPatchOperation
  */
 export enum LODColorMode {
   PLATE      = 'plate',
   GEOLOGY    = 'geology',
+  CLIMATE    = 'climate',
   ELEVATION  = 'elevation',
   TERRAIN    = 'terrain',
   BASE_ELEVATION = 'baseElevation',
@@ -235,6 +237,9 @@ export class TileShaderPatchOperation implements IPatchOperation {
   private tileColor(tile: Tile): [number, number, number] {
     if (this.colorMode === LODColorMode.GEOLOGY) {
       return getGeologicalColor(tile.geologicalType, tile.geologicalIntensity);
+    }
+    if (this.colorMode === LODColorMode.CLIMATE) {
+      return CLIMATE_TYPES[tile.climate].color;
     }
     if (tile.hasPlate) {
       return getPlateColor(tile.plate);
