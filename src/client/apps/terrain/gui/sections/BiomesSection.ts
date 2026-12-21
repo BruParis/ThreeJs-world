@@ -1,7 +1,7 @@
 /**
  * Biomes panel: the layout editor (a centre point with rays cutting the patch
- * into sectors, each with a biome), the biome types, the transitions between
- * them, and the surface settings (ground, vegetation, water).
+ * into sectors, each with a geology and a climate), the geology types, the
+ * transitions between them, and the surface settings (ground, vegetation, water).
  *
  * Transition, biome and surface parameters are shared with the World tab; the
  * layout is specific to this patch.
@@ -9,6 +9,7 @@
 
 import { Pane } from 'tweakpane';
 import { BIOME_COLORS, BIOME_NAMES, BIOME_OCEAN } from '@core/terrain/BiomeBoundaries';
+import { CLIMATE_GROUPS, DEFAULT_CLIMATE, type ClimateCode } from '../../../../shared/biome/Climate';
 import type { BiomeLayout } from '../../biomes/BiomeLayout';
 import type { BiomeEditor } from '../../biomes/BiomeEditor';
 import type { BiomeLayoutOverlay } from '../../biomes/BiomeLayoutOverlay';
@@ -58,6 +59,38 @@ export function addBiomesSection(pane: Pane, ctx: GUIContext, biomes: BiomeGUICo
   const keyFolder = layoutFolder.addFolder({ title: 'Map key', expanded: false });
   appendToFolder(keyFolder, buildMapKey());
 
+  // ── Selected sector: its geology and climate ──────────────────────────────
+
+  const geologyOptions: Record<string, number> = {};
+  for (const [idStr, name] of Object.entries(BIOME_NAMES)) geologyOptions[name] = Number(idStr);
+  const climateOptions: Record<string, ClimateCode> = {};
+  for (const type of CLIMATE_GROUPS.flatMap((g) => g.types)) climateOptions[`${type.code} ${type.label}`] = type.code;
+
+  const sectorState: { geology: number; climate: ClimateCode } = { geology: layout.sectorBiomes[0], climate: DEFAULT_CLIMATE };
+  const sectorFolder = layoutFolder.addFolder({ title: 'Selected sector', expanded: true });
+  sectorFolder.addBinding(sectorState, 'geology', { label: 'Geology', options: geologyOptions })
+    .on('change', ({ value }) => {
+      const i = layout.selectedSector;
+      if (i !== null) layout.setSectorBiome(i, value);
+    });
+  sectorFolder.addBinding(sectorState, 'climate', { label: 'Climate', options: climateOptions })
+    .on('change', ({ value }) => {
+      const i = layout.selectedSector;
+      if (i !== null) layout.setSectorClimate(i, value);
+    });
+
+  const refreshSector = () => {
+    const i = layout.selectedSector;
+    sectorFolder.hidden = i === null;
+    if (i === null) return;
+    sectorFolder.title = `Selected sector (${i + 1} of ${layout.sectorCount})`;
+    sectorState.geology = layout.sectorBiomes[i];
+    sectorState.climate = layout.sectorClimates[i];
+    sectorFolder.refresh();
+  };
+  layout.onSelectionChange(refreshSector);
+  refreshSector();
+
   layout.onChange(() => {
     layoutState.rays = layout.rays.length;
     help.setHasCenter(layout.center !== null);
@@ -77,11 +110,11 @@ export function addBiomesSection(pane: Pane, ctx: GUIContext, biomes: BiomeGUICo
   };
   editButton.on('click', () => setEditing(!editor.enabled));
 
-  // ── Biome types ───────────────────────────────────────────────────────────
+  // ── Geology types ─────────────────────────────────────────────────────────
   //
-  // One folder per biome, holding the parameters specific to it.
+  // One folder per geology type, holding the parameters specific to it.
 
-  const typesFolder = pane.addFolder({ title: 'Biome types', expanded: false });
+  const typesFolder = pane.addFolder({ title: 'Geology types', expanded: false });
   const biomeState: Record<string, number> = { oceanDepth: P.oceanFloorDepth, landMinKm: P.landMinElevationKm };
   typesFolder.addBinding(biomeState, 'landMinKm', { label: 'Land min elevation (km)', min: 0.0, max: 0.5, step: 0.005 })
     .on('change', ({ value }) => { P.landMinElevationKm = value; upd.elevation(); });

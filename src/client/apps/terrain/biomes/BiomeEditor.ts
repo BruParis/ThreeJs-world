@@ -7,7 +7,7 @@
  *   no centre yet            press       → places the centre (keep the button down to drag it)
  *   on the centre (yellow)   drag        → moves the centre, with its rays
  *   on a ray                 drag        → pivots the ray around the centre
- *   on a sector dot          click       → next biome for that sector
+ *   on a sector dot          click       → selects the sector (geology / climate in the panel)
  *   on a ray                 right-click → removes the ray
  *   elsewhere                click       → adds a ray from the centre towards the point
  *   elsewhere                drag        → moves the camera, as usual
@@ -15,7 +15,7 @@
  * While dragging a handle the camera controls are locked; the layout is
  * updated in 'preview' mode and committed on release (the terrain re-bakes then).
  *
- * The sector dot under the cursor shows the name of its biome in a caption.
+ * The sector dot under the cursor shows its biome and climate in a caption.
  */
 
 import * as THREE from 'three';
@@ -158,10 +158,7 @@ export class BiomeEditor {
       return;
     }
     if (hit.kind === 'marker') {
-      const ids = Object.keys(BIOME_NAMES).map(Number).sort((a, b) => a - b);
-      const current = layout.sectorBiomes[hit.sector];
-      const next = ids[(ids.indexOf(current) + 1) % ids.length];
-      layout.setSectorBiome(hit.sector, next);
+      layout.select(hit.sector);
       return;
     }
     const c = layout.center;
@@ -196,7 +193,8 @@ export class BiomeEditor {
       this.hideCaption();
       return;
     }
-    this.caption.textContent = BIOME_NAMES[this.layout.sectorBiomes[hit.sector]] ?? '?';
+    const biome = BIOME_NAMES[this.layout.sectorBiomes[hit.sector]] ?? '?';
+    this.caption.textContent = `${biome} × ${this.layout.sectorClimates[hit.sector]}`;
     this.caption.style.left = `${s.x}px`;
     this.caption.style.top  = `${s.y - CAPTION_OFFSET_PX}px`;
     this.caption.style.display = 'block';

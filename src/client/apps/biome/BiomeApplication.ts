@@ -1,7 +1,7 @@
 import { TabApplication } from '../../tabs/TabManager';
 import { GeologicalIntensity, GeologicalType } from '../world/tectonics/data/Plate';
 import { getGeologicalColor } from '../world/visualization/GeologyColors';
-import { GEOLOGY_ROWS, OROGEN_ROWS } from '../../shared/biome/BiomeMatrix';
+import { GEOLOGY_ROWS, GeologyRow, OCEAN_ROWS, OROGEN_ROWS } from '../../shared/biome/BiomeMatrix';
 import { CLIMATE_GROUPS, ClimateGroup, ClimateType } from '../../shared/biome/Climate';
 
 const OROGEN_MARK = '*';
@@ -13,6 +13,8 @@ interface MatrixRow {
   geology: string;
   color: [number, number, number];
   orogen: boolean;
+  /** Rows of different blocks are separated by a spacer. */
+  block: number;
 }
 
 /** A displayed climate column: a 2nd-order type of a group. */
@@ -21,31 +23,39 @@ interface MatrixColumn {
   type: ClimateType;
 }
 
+/** A selected cell (row and column), row header (column = null) or column header (row = null). */
 interface Selection {
-  row: number;
-  column: MatrixColumn;
+  row: number | null;
+  column: MatrixColumn | null;
 }
 
 function rgbCss([r, g, b]: [number, number, number]): string {
   return `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
 }
 
+function geologyRow(row: GeologyRow, block: number): MatrixRow {
+  const orogen = row.type === GeologicalType.OROGEN;
+  return {
+    label: orogen ? `${row.label} ${OROGEN_MARK}` : row.label,
+    geology: row.label,
+    color: getGeologicalColor(row.type, GeologicalIntensity.MODERATE),
+    orogen,
+    block,
+  };
+}
+
 function buildRows(): MatrixRow[] {
-  const rows: MatrixRow[] = GEOLOGY_ROWS.map((row) => {
-    const orogen = row.type === GeologicalType.OROGEN;
-    return {
-      label: orogen ? `${row.label} ${OROGEN_MARK}` : row.label,
-      geology: row.label,
-      color: getGeologicalColor(row.type, GeologicalIntensity.MODERATE),
-      orogen,
-    };
-  });
+  const rows = GEOLOGY_ROWS.map((row) => geologyRow(row, 0));
+  for (const row of OCEAN_ROWS) {
+    rows.push(geologyRow(row, 1));
+  }
   for (const row of OROGEN_ROWS) {
     rows.push({
       label: `${OROGEN_MARK} Orogen (${row.label})`,
       geology: `Orogen (${row.label})`,
       color: getGeologicalColor(GeologicalType.OROGEN, row.intensity),
       orogen: true,
+      block: 2,
     });
   }
   return rows;
@@ -53,7 +63,9 @@ function buildRows(): MatrixRow[] {
 
 /**
  * Biome tab: displays the geology × climate biome matrix.
- * Clicking a cell shows the biome in the side panel.
+ * Clicking a cell shows the biome in the side panel, with its geology and
+ * climate parameters; clicking a row or column header shows only the
+ * geology or climate parameters.
  */
 export class BiomeApplication implements TabApplication {
   private container: HTMLDivElement | null = null;
@@ -129,14 +141,18 @@ export class BiomeApplication implements TabApplication {
     this.renderPanel();
   }
 
-  private select(row: number, column: MatrixColumn): void {
+  private select(row: number | null, column: MatrixColumn | null): void {
     this.selection = { row, column };
     this.render();
   }
 
-  private isSelected(row: number, column: MatrixColumn): boolean {
+  private isSelected(row: number | null, column: MatrixColumn | null): boolean {
     const s = this.selection;
-    return s !== null && s.row === row && s.column.type === column.type;
+    return s !== null && s.row === row && s.column?.type === column?.type;
+  }
+
+  private selectedStyle(selected: boolean): string {
+    return selected ? 'outline: 2px solid #4a9eff; outline-offset: -2px;' : '';
   }
 
   // ── Matrix ──────────────────────────────────────────────────────────────────
@@ -151,9 +167,10 @@ export class BiomeApplication implements TabApplication {
     table.appendChild(this.createGroupHeaderRow());
     table.appendChild(this.createColumnHeaderRow(columns));
 
-    GEOLOGY_ROWS.forEach((_, i) => table.appendChild(this.createRow(i, columns)));
-    table.appendChild(this.createSpacerRow(columns.length + 1));
-    for (let i = GEOLOGY_ROWS.length; i < this.rows.length; i++) {
+    for (let i = 0; i < this.rows.length; i++) {
+      if (i > 0 && this.rows[i].block !== this.rows[i - 1].block) {
+        table.appendChild(this.createSpacerRow(columns.length + 1));
+      }
       table.appendChild(this.createRow(i, columns));
     }
 
@@ -194,7 +211,10 @@ export class BiomeApplication implements TabApplication {
         background: #2a2a44;
         color: #ddd;
         border-radius: 4px;
+        cursor: pointer;
+        ${this.selectedStyle(this.isSelected(null, column))}
       `;
+      th.addEventListener('click', () => this.select(null, column));
       tr.appendChild(th);
     }
     return tr;
@@ -203,7 +223,11 @@ export class BiomeApplication implements TabApplication {
   private createRow(rowIndex: number, columns: MatrixColumn[]): HTMLTableRowElement {
     const row = this.rows[rowIndex];
     const tr = document.createElement('tr');
-    tr.appendChild(this.createLabelCell(row.label, rgbCss(row.color)));
+    const header = this.createLabelCell(row.label, rgbCss(row.color));
+    header.style.cursor = 'pointer';
+    header.style.cssText += this.selectedStyle(this.isSelected(rowIndex, null));
+    header.addEventListener('click', () => this.select(rowIndex, null));
+    tr.appendChild(header);
 
     for (const column of columns) {
       const selected = this.isSelected(rowIndex, column);
@@ -251,29 +275,51 @@ export class BiomeApplication implements TabApplication {
     if (!this.panel) return;
     const s = this.selection;
     if (!s) {
-      this.panel.replaceChildren(this.createText('Click a biome in the matrix.', '#888'));
+      this.panel.replaceChildren(this.createText('Click a biome, a geology or a climate in the matrix.', '#888'));
       return;
     }
 
-    const row = this.rows[s.row];
-    const { group, type } = s.column;
-    const climate = `${group.label} (${group.code}) › ${type.label} (${type.code})`;
+    const row = s.row !== null ? this.rows[s.row] : null;
+    const column = s.column;
+    const climate = column
+      ? `${column.group.label} (${column.group.code}) › ${column.type.label} (${column.type.code})`
+      : '';
 
+    if (row && column) {
+      this.panel.replaceChildren(
+        this.createTitle(`${row.geology} × ${column.type.code}`),
+        this.createField('Geology', row.geology),
+        this.createField('Climate', climate),
+        ...this.createSection('Biome parameters'),
+        ...this.createSection(`Geology parameters (${row.geology})`),
+        ...this.createSection(`Climate parameters (${column.type.code})`),
+      );
+    } else if (row) {
+      this.panel.replaceChildren(
+        this.createTitle(row.geology),
+        ...this.createSection('Geology parameters'),
+      );
+    } else if (column) {
+      this.panel.replaceChildren(
+        this.createTitle(`${column.type.code} ${column.type.label}`),
+        this.createField('Climate', climate),
+        ...this.createSection('Climate parameters'),
+      );
+    }
+  }
+
+  private createTitle(text: string): HTMLHeadingElement {
     const title = document.createElement('h3');
-    title.textContent = `${row.geology} × ${type.code}`;
+    title.textContent = text;
     title.style.cssText = 'margin: 0 0 16px 0; color: #fff;';
+    return title;
+  }
 
-    const parametersTitle = document.createElement('h4');
-    parametersTitle.textContent = 'Parameters';
-    parametersTitle.style.cssText = 'margin: 24px 0 8px 0; color: #fff;';
-
-    this.panel.replaceChildren(
-      title,
-      this.createField('Geology', row.geology),
-      this.createField('Climate', climate),
-      parametersTitle,
-      this.createText('None yet.', '#888'),
-    );
+  private createSection(text: string): HTMLElement[] {
+    const title = document.createElement('h4');
+    title.textContent = text;
+    title.style.cssText = 'margin: 24px 0 8px 0; color: #fff;';
+    return [title, this.createText('None yet.', '#888')];
   }
 
   private createField(name: string, value: string): HTMLDivElement {

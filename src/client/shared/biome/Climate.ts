@@ -9,6 +9,9 @@ export type ClimateCode =
   | 'Ds' | 'Dw' | 'Df'
   | 'ET' | 'EF';
 
+/** Climate given to tiles and sectors that have no other. */
+export const DEFAULT_CLIMATE: ClimateCode = 'Cf';
+
 export interface ClimateType {
   code: ClimateCode;
   label: string;

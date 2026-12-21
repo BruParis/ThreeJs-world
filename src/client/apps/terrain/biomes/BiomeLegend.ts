@@ -14,7 +14,7 @@ const GESTURES = [
   'Click an empty spot: add a ray towards it',
   'Drag a ray: pivot it around the centre',
   'Right-click a ray: remove it',
-  'Click a sector dot: change its biome',
+  'Click a sector dot: select it (geology / climate in the panel)',
   'Drag elsewhere: move the camera',
 ];
 

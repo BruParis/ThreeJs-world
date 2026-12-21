@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Halfedge } from '@core/halfedge/Halfedge';
-import type { ClimateCode } from '../../../../shared/biome/Climate';
+import { DEFAULT_CLIMATE, type ClimateCode } from '../../../../shared/biome/Climate';
 
 export enum PlateCategory {
   CONTINENTAL = 'continental',
@@ -30,7 +30,7 @@ export class Tile {
   readonly area: number;
   geologicalType: GeologicalType = GeologicalType.UNKNOWN;
   geologicalIntensity: GeologicalIntensity = GeologicalIntensity.NONE;
-  climate: ClimateCode = 'Cf';
+  climate: ClimateCode = DEFAULT_CLIMATE;
 
   *loop(): IterableIterator<Halfedge> {
     for (const he of this.edge.nextLoop()) {

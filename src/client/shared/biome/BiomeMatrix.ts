@@ -1,8 +1,9 @@
 /**
  * Biome matrix: geology (rows) × climate (columns).
  *
- * Climate columns are the Köppen types (Climate.ts).  Orogen is a single
- * row; its intensities form a separate block of rows spanning the same
+ * Climate columns are the Köppen types (Climate.ts).  Land geology types are
+ * the main block of rows; oceanic crust is a block of its own.  Orogen is a
+ * single row; its intensities form a separate block of rows spanning the same
  * climate columns.
  */
 
@@ -28,7 +29,10 @@ export const GEOLOGY_ROWS: GeologyRow[] = [
   { type: GeologicalType.MAGMATIC,         label: 'Magmatic' },
   { type: GeologicalType.EXTENDED_CRUST,   label: 'Extended crust' },
   { type: GeologicalType.IGNEOUS_PROVINCE, label: 'Igneous province' },
-  { type: GeologicalType.OCEANIC_CRUST,    label: 'Oceanic crust' },
+];
+
+export const OCEAN_ROWS: GeologyRow[] = [
+  { type: GeologicalType.OCEANIC_CRUST, label: 'Oceanic crust' },
 ];
 
 export const OROGEN_ROWS: OrogenRow[] = [

@@ -1,9 +1,10 @@
 /**
  * Biome layout of the Terrain-tab patch — a fan of rays from a centre point.
  *
- * The rays cut the plane into sectors; each sector is assigned a biome.  A ray
- * between two sectors of different biomes is a biome boundary.  The default
- * layout is a centre at the patch centre, no ray, and the standard biome.
+ * The rays cut the plane into sectors; each sector is assigned a biome (the
+ * geology id used by the terrain) and a climate.  A ray between two sectors of
+ * different biomes is a biome boundary.  The default layout is a centre at the
+ * patch centre, no ray, the standard biome and the default climate.
  *
  * Coordinates are those of the Terrain-tab scene: x east, z south, in terrain
  * units, origin at the patch centre.  Ray angles are measured in that plane,
@@ -14,6 +15,10 @@
  *
  * Changes are notified as 'preview' while an edit is in progress (dragging)
  * and as 'commit' once it is final; listeners can defer costly work to commits.
+ * Climates do not change the terrain and are not notified.
+ *
+ * One sector can be selected; adding or removing a ray, or clearing the
+ * layout, deselects it.  Selection changes have their own listeners.
  */
 
 import * as THREE from 'three';
@@ -24,6 +29,7 @@ import {
   type BiomeBoundarySet,
 } from '@core/terrain/BiomeBoundaries';
 import { tangentPlaneDir, type TangentFrame } from '@core/terrain/PatchDomain';
+import { DEFAULT_CLIMATE, type ClimateCode } from '../../../shared/biome/Climate';
 
 /** Minimum angle between two rays (radians). */
 const MIN_RAY_SEPARATION = THREE.MathUtils.degToRad(2);
@@ -34,13 +40,18 @@ export class BiomeLayout {
   private _center: THREE.Vector2 | null = new THREE.Vector2(0, 0);
   private _rays: number[] = [];
   private _sectorBiomes: number[] = [BIOME_STANDARD];
+  private _sectorClimates: ClimateCode[] = [DEFAULT_CLIMATE];
+  private _selectedSector: number | null = null;
 
   private readonly listeners = new Set<(change: BiomeLayoutChange) => void>();
+  private readonly selectionListeners = new Set<() => void>();
 
   get center(): THREE.Vector2 | null { return this._center; }
   get rays(): readonly number[] { return this._rays; }
   get sectorBiomes(): readonly number[] { return this._sectorBiomes; }
+  get sectorClimates(): readonly ClimateCode[] { return this._sectorClimates; }
   get sectorCount(): number { return this._sectorBiomes.length; }
+  get selectedSector(): number | null { return this._selectedSector; }
 
   // ── Queries ─────────────────────────────────────────────────────────────────
 
@@ -107,18 +118,24 @@ export class BiomeLayout {
     if (this._rays.some((r) => Math.abs(wrapAngle(r - angle)) < MIN_RAY_SEPARATION)) return -1;
 
     const n = this._rays.length;
-    const biome = this._sectorBiomes[this.sectorAt(angle)];
+    const sector = this.sectorAt(angle);
+    const biome = this._sectorBiomes[sector];
+    const climate = this._sectorClimates[sector];
     let k = 0;
     while (k < n && this._rays[k] < angle) k++;
     this._rays.splice(k, 0, angle);
-    if (n >= 1) this._sectorBiomes.splice(k, 0, biome);
+    if (n >= 1) {
+      this._sectorBiomes.splice(k, 0, biome);
+      this._sectorClimates.splice(k, 0, climate);
+    }
+    this.select(null);
     this.changed('commit');
     return k;
   }
 
   /**
    * Pivots ray i around the centre towards `angle`, without crossing its
-   * neighbours (the sectors keep their biomes).  Returns the new index of the
+   * neighbours (the sectors keep their biomes, climates and selection).  Returns the new index of the
    * ray (it changes when the ray crosses the ±π direction).
    */
   setRayAngle(i: number, angle: number, change: BiomeLayoutChange = 'commit'): number {
@@ -135,10 +152,21 @@ export class BiomeLayout {
     }
 
     // Re-sort (a cyclic rotation at most), carrying each sector with its starting ray.
-    const pairs = this._rays.map((r, k) => ({ r: k === i ? target : r, b: this._sectorBiomes[k] ?? this._sectorBiomes[0], moved: k === i }));
+    const pairs = this._rays.map((r, k) => ({
+      r: k === i ? target : r,
+      b: this._sectorBiomes[k] ?? this._sectorBiomes[0],
+      c: this._sectorClimates[k] ?? this._sectorClimates[0],
+      moved: k === i,
+      selected: k === this._selectedSector,
+    }));
     pairs.sort((p, q) => p.r - q.r);
     this._rays = pairs.map((p) => p.r);
-    if (n >= 2) this._sectorBiomes = pairs.map((p) => p.b);
+    if (n >= 2) {
+      this._sectorBiomes = pairs.map((p) => p.b);
+      this._sectorClimates = pairs.map((p) => p.c);
+      const selected = pairs.findIndex((p) => p.selected);
+      if (selected >= 0) this._selectedSector = selected;
+    }
     this.changed(change);
     return pairs.findIndex((p) => p.moved);
   }
@@ -148,7 +176,11 @@ export class BiomeLayout {
     const n = this._rays.length;
     if (i < 0 || i >= n) return;
     this._rays.splice(i, 1);
-    if (n >= 2) this._sectorBiomes.splice(i, 1);
+    if (n >= 2) {
+      this._sectorBiomes.splice(i, 1);
+      this._sectorClimates.splice(i, 1);
+    }
+    this.select(null);
     this.changed('commit');
   }
 
@@ -158,11 +190,26 @@ export class BiomeLayout {
     this.changed('commit');
   }
 
-  /** Back to the default layout: centre at the patch centre, no ray, standard biome. */
+  setSectorClimate(i: number, climate: ClimateCode): void {
+    if (i < 0 || i >= this._sectorClimates.length) return;
+    this._sectorClimates[i] = climate;
+  }
+
+  /** Selects sector i (null: no selection). */
+  select(i: number | null): void {
+    const next = i !== null && i >= 0 && i < this._sectorBiomes.length ? i : null;
+    if (next === this._selectedSector) return;
+    this._selectedSector = next;
+    for (const l of this.selectionListeners) l();
+  }
+
+  /** Back to the default layout: centre at the patch centre, no ray, standard biome, default climate. */
   clear(): void {
     this._center = new THREE.Vector2(0, 0);
     this._rays = [];
     this._sectorBiomes = [BIOME_STANDARD];
+    this._sectorClimates = [DEFAULT_CLIMATE];
+    this.select(null);
     this.changed('commit');
   }
 
@@ -221,6 +268,11 @@ export class BiomeLayout {
   onChange(listener: (change: BiomeLayoutChange) => void): () => void {
     this.listeners.add(listener);
     return () => { this.listeners.delete(listener); };
+  }
+
+  onSelectionChange(listener: () => void): () => void {
+    this.selectionListeners.add(listener);
+    return () => { this.selectionListeners.delete(listener); };
   }
 
   private changed(change: BiomeLayoutChange): void {
