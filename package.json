@@ -28,6 +28,7 @@
     "webpack-dev-server": "^5.1.0"
   },
   "dependencies": {
+    "@comfyorg/litegraph": "^0.17.2",
     "@tweakpane/core": "^2.0.5",
     "bidirectional-map": "^1.1.1",
     "dat.gui": "^0.7.9",
