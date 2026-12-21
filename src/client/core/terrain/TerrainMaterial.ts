@@ -7,7 +7,7 @@
  * elevation texture; per-fragment classification, coloring and normals).
  * Lighting, shadows, tone mapping and color space come from Three's chunks.
  *
- * It is the same material for the flat Shaders-tab patch and the World-tab
+ * It is the same material for the flat Terrain-tab patch and the World-tab
  * sphere LOD patches; only the frame differs (see TerrainMaterialFrame).
  * Every instance compiles to the same program, so creating one per patch is
  * cheap.

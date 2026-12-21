@@ -188,7 +188,7 @@ export function apparentElevKmToDistance(apparentKm: number): number {
 // ============================================================================
 //
 // The terrain shader pipeline works in "terrain units": a horizontal length
-// unit shared by the Shaders tab (flat patch) and the World tab (sphere LOD).
+// unit shared by the Terrain tab (flat patch) and the World tab (sphere LOD).
 // All noise / erosion / vegetation frequencies are expressed per terrain unit,
 // so one number (km per terrain unit) fixes the real-world size of every
 // terrain feature.

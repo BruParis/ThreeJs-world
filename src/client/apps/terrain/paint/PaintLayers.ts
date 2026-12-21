@@ -1,5 +1,5 @@
 /**
- * The paintable parameters of the Shaders tab: one painted map per parameter.
+ * The paintable parameters of the Terrain tab: one painted map per parameter.
  *
  * A parameter is paintable when it only acts on values (amplitudes, gains,
  * weights, roundings) and can therefore vary across the patch without tearing

@@ -31,7 +31,7 @@ export type PatchBiomeSource = (frame: TangentFrame, toRadii: number) => BiomeBo
 export type PatchPaintSource = () => readonly [THREE.Texture, THREE.Texture, THREE.Texture, THREE.Texture] | null;
 
 /**
- * The flat terrain patch of the Shaders tab.
+ * The flat terrain patch of the Terrain tab.
  *
  * The patch is a square of the plane tangent to the planet at the anchor point
  * of the shared terrain parameters: it shows, flattened, the terrain the planet

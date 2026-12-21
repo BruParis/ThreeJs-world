@@ -3,7 +3,7 @@
  *
  * One store holds every parameter of the terrain shader pipeline (noise,
  * erosion, vegetation, colors) together with the real-world scale.  The
- * Shaders tab edits it; both the Shaders tab (flat patch) and the World tab
+ * Terrain tab edits it; both the Terrain tab (flat patch) and the World tab
  * (sphere LOD patches) render from it, so the two views always describe the
  * same terrain.
  *
@@ -165,7 +165,7 @@ export class TerrainParams {
   /** Visual exaggeration applied to the relief. */
   elevationDisplayScale = ELEVATION_DISPLAY_SCALE;
 
-  // ── Reference patch (the region the Shaders tab looks at) ───────────────────
+  // ── Reference patch (the region the Terrain tab looks at) ───────────────────
   /** Latitude of the patch centre, degrees. */
   anchorLatDeg = 20;
   /** Longitude of the patch centre, degrees. */

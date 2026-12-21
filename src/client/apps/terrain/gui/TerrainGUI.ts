@@ -1,5 +1,5 @@
 /**
- * GUI of the Shaders tab, split in three panels:
+ * GUI of the Terrain tab, split in three panels:
  *   - View    (right, top): camera, debug view, mesh, lighting — how the patch
  *                           is looked at;
  *   - Terrain (right):      the terrain recipe shared with the World tab —
@@ -24,13 +24,13 @@ import type { PaintController } from '../paint/PaintController';
 
 export type { BiomeGUIContext } from './sections/BiomesSection';
 
-export interface ShaderDemoGUIHandle {
+export interface TerrainGUIHandle {
   show(): void;
   hide(): void;
   destroy(): void;
 }
 
-export function buildShaderDemoGUI(
+export function buildTerrainGUI(
   contentArea: HTMLElement,
   terrain: TerrainMesh,
   controls: OrbitControls,
@@ -39,7 +39,7 @@ export function buildShaderDemoGUI(
   ambientLight: AmbientLight,
   biomes: BiomeGUIContext,
   paint: PaintController,
-): ShaderDemoGUIHandle {
+): TerrainGUIHandle {
   const ctx = createGUIContext(terrain, paint);
 
   const right = new PanelColumn(contentArea, 'right');

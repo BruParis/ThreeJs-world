@@ -12,7 +12,7 @@
  * Two kinds of patch produce the same data:
  *   spherePatchDomain  — a quadtree cell of the cube-sphere (World tab)
  *   tangentPatchDomain — a flat square on the plane tangent to the planet at
- *                        an anchor point (Shaders tab)
+ *                        an anchor point (Terrain tab)
  *
  * Directions are computed here in double precision; the GPU only interpolates.
  */

@@ -1,4 +1,4 @@
-// Settings specific to the Shaders-tab view of the terrain.
+// Settings specific to the Terrain-tab view of the terrain.
 // The terrain parameters themselves (noise, erosion, scale…) live in the shared
 // store: shared/terrain/TerrainParams.
 

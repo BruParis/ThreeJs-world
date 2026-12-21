@@ -7,7 +7,7 @@
  *                one value for the whole patch.
  *   Paintable  — act on the noise values (amplitudes, gains, strengths…): the
  *                slider sets the value everywhere, and the ◆ opens a map where
- *                the value can be painted per location (see apps/shaders/paint).
+ *                the value can be painted per location (see apps/terrain/paint).
  */
 
 import { FolderApi } from 'tweakpane';

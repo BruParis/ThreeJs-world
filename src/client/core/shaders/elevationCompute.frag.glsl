@@ -16,7 +16,7 @@
 //     R = ridgeMap [-1,1]  G = erosionDepth packed (×0.5+0.5)
 //     B = ocean weight [0,1]
 //     A = noise elevation alone, before painting and erosion [0,1] (shown by the
-//         Shaders-tab paint layer of the base elevation)
+//         Terrain-tab paint layer of the base elevation)
 //   location 2 — base elevation texture
 //     R = effective base elevation: the blended base level through the biome
 //         profile (coast ramp, ocean floor), i.e. the terrain without noise
@@ -25,7 +25,7 @@
 // Biomes (see biome.glsl): the noise elevation is blended with the per-biome
 // parameters across the biome boundaries of the patch.
 //
-// Paintable parameters (see paintMaps.glsl): on the Shaders tab the user can
+// Paintable parameters (see paintMaps.glsl): on the Terrain tab the user can
 // paint per-location values of the elevation and erosion parameters.
 //
 // Used as the fragment shader of a GLSL3 THREE.ShaderMaterial (TerrainPatchBaker).

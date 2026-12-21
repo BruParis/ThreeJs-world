@@ -1,5 +1,5 @@
 /**
- * What every GUI section of the Shaders tab needs: the shared terrain
+ * What every GUI section of the Terrain tab needs: the shared terrain
  * parameters, the terrain mesh, and the update callbacks.
  *
  * Terrain parameters live in the shared store P.  Controls write to it and

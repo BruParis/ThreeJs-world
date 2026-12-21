@@ -5,7 +5,7 @@
  * planet, each separating two different biomes.  The same description serves
  *   - the World tab: edges between tiles of different biomes (e.g. an oceanic
  *     tile next to a continental one);
- *   - the Shaders tab: rays drawn from a point on the flat patch (the patch is a
+ *   - the Terrain tab: rays drawn from a point on the flat patch (the patch is a
  *     gnomonic projection, so its straight lines are great circles).
  *
  * The elevation bake pass (see biome.glsl) finds, per texel, the nearest

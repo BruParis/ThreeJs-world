@@ -14,7 +14,7 @@
 //   height above sea level, terrain units = (elevation - seaLevel) * uVerticalScale
 //   mesh-local length of one terrain unit  = uUnitToLocal
 //
-// Flat patches (Shaders tab) are displaced along a fixed mesh-local direction
+// Flat patches (Terrain tab) are displaced along a fixed mesh-local direction
 // (uFlatUp) instead of their `normal` attribute.
 
 #define STANDARD

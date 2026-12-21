@@ -1,5 +1,5 @@
 /**
- * 3D view of the paintable layers, beside the Shaders-tab patch.
+ * 3D view of the paintable layers, beside the Terrain-tab patch.
  *
  * Seen from the default camera (looking towards -Z), left to right:
  *

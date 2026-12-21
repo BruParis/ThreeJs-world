@@ -1,5 +1,5 @@
 /**
- * Outline, on the globe, of the Shaders-tab patch (same tangent-plane mapping,
+ * Outline, on the globe, of the Terrain-tab patch (same tangent-plane mapping,
  * core/terrain/PatchDomain).  Drawn at the highest possible relief.
  */
 
@@ -11,7 +11,7 @@ import { SURFACE_OFFSET } from '../lod/TileShaderPatchOperation';
 
 const SAMPLES_PER_SIDE = 32;
 
-export class ShaderPatchOutline {
+export class TerrainPatchOutline {
   private readonly line: THREE.LineLoop;
   private readonly unsubscribe: () => void;
 

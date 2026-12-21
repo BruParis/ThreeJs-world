@@ -1,5 +1,5 @@
 /**
- * Mouse editing of the Shaders-tab biome layout (direct manipulation).
+ * Mouse editing of the Terrain-tab biome layout (direct manipulation).
  *
  * Active only while editing is enabled (setEnabled).  Positions are taken on
  * the sea-level plane under the cursor.

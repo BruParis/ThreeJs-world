@@ -1,5 +1,5 @@
 /**
- * Explanatory content of the Biomes panel (Shaders tab): the key of the
+ * Explanatory content of the Biomes panel (Terrain tab): the key of the
  * layout overlay and the mouse gestures of the editor.  Plain DOM blocks,
  * placed inside the panel's folders.
  */

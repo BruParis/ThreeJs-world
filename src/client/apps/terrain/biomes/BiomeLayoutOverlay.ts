@@ -1,5 +1,5 @@
 /**
- * Draws the biome layout over the Shaders-tab patch: the rays (white where
+ * Draws the biome layout over the Terrain-tab patch: the rays (white where
  * they are a biome boundary, grey otherwise), the centre (yellow dot), and one
  * dot per sector in the colour of its biome.
  *

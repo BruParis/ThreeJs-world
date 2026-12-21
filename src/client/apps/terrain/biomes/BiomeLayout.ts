@@ -1,11 +1,11 @@
 /**
- * Biome layout of the Shaders-tab patch — a fan of rays from a centre point.
+ * Biome layout of the Terrain-tab patch — a fan of rays from a centre point.
  *
  * The rays cut the plane into sectors; each sector is assigned a biome.  A ray
  * between two sectors of different biomes is a biome boundary.  The default
  * layout is a centre at the patch centre, no ray, and the standard biome.
  *
- * Coordinates are those of the Shaders-tab scene: x east, z south, in terrain
+ * Coordinates are those of the Terrain-tab scene: x east, z south, in terrain
  * units, origin at the patch centre.  Ray angles are measured in that plane,
  * angle = atan2(z, x), kept sorted in (-π, π].
  *

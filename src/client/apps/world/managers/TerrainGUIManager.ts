@@ -6,20 +6,20 @@
  * controls).
  *
  * The terrain itself (noise, erosion, vegetation, colors) is edited in the
- * Shaders tab: both tabs render from the same shared parameters, so anything
+ * Terrain tab: both tabs render from the same shared parameters, so anything
  * tuned there on the flat patch is what the planet shows here.  This pane only
  * exposes the few controls worth having at hand while looking at the planet.
  */
 
 import { Pane } from 'tweakpane';
 import { type TerrainParams } from '../../../shared/terrain/TerrainParams';
-import type { ShaderPatchOutline } from '../visualization/ShaderPatchOutline';
+import type { TerrainPatchOutline } from '../visualization/TerrainPatchOutline';
 
 export class TerrainGUIManager {
   private pane: Pane;
   private readonly unsubscribe: () => void;
 
-  constructor(params: TerrainParams, contentArea: HTMLElement, patchOutline: ShaderPatchOutline) {
+  constructor(params: TerrainParams, contentArea: HTMLElement, patchOutline: TerrainPatchOutline) {
     this.pane = new Pane({ title: 'Terrain' });
     this.pane.element.style.position = 'absolute';
     this.pane.element.style.top      = '0';
@@ -33,7 +33,7 @@ export class TerrainGUIManager {
       shownKm:      0,
       offset:       params.elevationOffset,
       kmPerUnit:    params.kmPerUnit,
-      more:         'Shaders tab',
+      more:         'Terrain tab',
     };
 
     // True while the pane is being refreshed from the store, so that the
@@ -111,10 +111,10 @@ export class TerrainGUIManager {
 
     this.pane.addBinding(state, 'more', { label: 'Other settings', readonly: true });
 
-    // Where the Shaders-tab patch lies on the planet, to compare both tabs.
-    this.pane.addBinding(patchOutline, 'visible', { label: 'Shaders patch' });
+    // Where the Terrain-tab patch lies on the planet, to compare both tabs.
+    this.pane.addBinding(patchOutline, 'visible', { label: 'Terrain patch' });
 
-    // Keep the pane in step with edits made in the Shaders tab.
+    // Keep the pane in step with edits made in the Terrain tab.
     this.unsubscribe = params.onChange(() => {
       state.amplitudeKm  = params.elevationAmplitudeKm;
       state.exaggeration = params.elevationDisplayScale;

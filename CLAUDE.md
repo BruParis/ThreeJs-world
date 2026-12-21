@@ -146,9 +146,9 @@ The project implements a spherical tectonic plate simulation:
     - `computeTectonicDynamics`: Assigns random rotation axes to plates, computes tile motion vectors
     - `caracterizeBoundaryEdge`: Classifies boundary edges by relative motion (convergent, divergent, transform)
 
-### Terrain Shader Pipeline (Shaders tab + World tab)
+### Terrain Shader Pipeline (Terrain tab + World tab)
 
-The Shaders tab (flat patch) and the World tab (sphere LOD, Terrain / Elevation color modes) render the same terrain from the same parameters:
+The Terrain tab (flat patch) and the World tab (sphere LOD, Terrain / Elevation color modes) render the same terrain from the same parameters:
 
 - `shared/terrain/TerrainParams.ts`: the single parameter store (noise, erosion, trees, colors, real-world scale). Controls write to it and call `notify(kind)`; both tabs listen.
 - Scale: noise positions are in terrain units, `P = position_km / kmPerUnit`; relief is `(elevation - seaLevel) * elevationAmplitudeKm`, exaggerated by `elevationDisplayScale`. Helpers are in `shared/world/World.ts`.

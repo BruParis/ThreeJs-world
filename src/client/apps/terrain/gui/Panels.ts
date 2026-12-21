@@ -1,5 +1,5 @@
 /**
- * Layout helpers for the Shaders-tab GUI: screen columns holding several
+ * Layout helpers for the Terrain-tab GUI: screen columns holding several
  * Tweakpane panels, accordion folders, and custom DOM content inside folders.
  */
 

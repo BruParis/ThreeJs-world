@@ -2,7 +2,7 @@
  * Terrain LOD patch operation — the shader terrain on the sphere.
  *
  * Renders each visible quadtree quadrant with the same pipeline, and the same
- * parameters, as the flat patch of the Shaders tab:
+ * parameters, as the flat patch of the Terrain tab:
  *
  *   QuadrantSpec ──spherePatchDomain──▶ PatchDomain      where the patch lies on the planet
  *                ──TerrainPatchBaker──▶ baked textures   elevation, attributes, trees, bump…

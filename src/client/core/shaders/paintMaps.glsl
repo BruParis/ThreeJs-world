@@ -1,10 +1,10 @@
 // Paintable parameters — per-location values of the elevation, erosion and
-// biome transition parameters, painted by the user on the Shaders-tab patch.
+// biome transition parameters, painted by the user on the Terrain-tab patch.
 //
 // Four RGBA float maps cover the patch (vertex-centred, like the baked
 // textures).  Each parameter channel holds the effective value of that
 // parameter: the panel value where nothing is painted, the painted value
-// elsewhere.  The composition happens on the CPU (apps/shaders/paint).
+// elsewhere.  The composition happens on the CPU (apps/terrain/paint).
 //
 // The base elevation (pre-erosion) is absolute too, but its unpainted value is
 // the noise, only known here: it is stored as the painted elevation v and its

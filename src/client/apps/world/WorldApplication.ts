@@ -13,7 +13,7 @@ import { LODTileRenderer } from './lod/LODTileRenderer';
 import { TileShaderPatchOperation, LODColorMode, SURFACE_OFFSET } from './lod/TileShaderPatchOperation';
 import { TerrainPatchOperation } from './lod/TerrainPatchOperation';
 import { TileBiomeBoundaries } from './lod/TileBiomeBoundaries';
-import { ShaderPatchOutline } from './visualization/ShaderPatchOutline';
+import { TerrainPatchOutline } from './visualization/TerrainPatchOutline';
 import { kmToDistance } from '../../shared/world/World';
 import { terrainParams, type TerrainChange } from '../../shared/terrain/TerrainParams';
 import { TERRAIN_DEBUG_BASE_AMPLITUDE, TERRAIN_DEBUG_BASE_ELEVATION, TERRAIN_DEBUG_ELEVATION } from '@core/shaders/terrainSampleGLSL';
@@ -37,12 +37,12 @@ export class WorldApplication implements TabApplication {
   private interactionHandler: InteractionHandler;
   private guiManager: GUIManager | null = null;
   private terrainGUIManager: TerrainGUIManager | null = null;
-  private shaderPatchOutline: ShaderPatchOutline | null = null;
+  private terrainPatchOutline: TerrainPatchOutline | null = null;
 
   private flyCam: FlyCam | null = null;
   /** Flat tectonic overlays (plate / geology / LOD level colors). */
   private patchOperation: TileShaderPatchOperation | null = null;
-  /** The shader terrain — same pipeline and parameters as the Shaders tab. */
+  /** The shader terrain — same pipeline and parameters as the Terrain tab. */
   private terrainPatchOperation: TerrainPatchOperation | null = null;
   private lodTileRenderer: LODTileRenderer | null = null;
   /** Biome boundaries of the terrain patches, from the current plates. */
@@ -243,9 +243,9 @@ export class WorldApplication implements TabApplication {
         (enabled) => this.onFlyCamToggle(enabled)
       );
 
-      // Terrain GUI (separate pane; the terrain itself is edited in the Shaders tab)
-      this.shaderPatchOutline = new ShaderPatchOutline(this.sceneManager.getScene(), terrainParams);
-      this.terrainGUIManager = new TerrainGUIManager(terrainParams, contentArea, this.shaderPatchOutline);
+      // Terrain GUI (separate pane; the terrain itself is edited in the Terrain tab)
+      this.terrainPatchOutline = new TerrainPatchOutline(this.sceneManager.getScene(), terrainParams);
+      this.terrainGUIManager = new TerrainGUIManager(terrainParams, contentArea, this.terrainPatchOutline);
 
       this.initialized = true;
     }
@@ -329,7 +329,7 @@ export class WorldApplication implements TabApplication {
     this.unsubscribeTerrainParams?.();
     this.unsubscribeTerrainParams = null;
     this.terrainGUIManager?.dispose();
-    this.shaderPatchOutline?.dispose();
+    this.terrainPatchOutline?.dispose();
 
     this.flyCam?.dispose();
     this.lodTileRenderer?.dispose();

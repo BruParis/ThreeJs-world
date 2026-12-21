@@ -1,5 +1,5 @@
 /**
- * Painted maps of the Shaders-tab patch: data, brushes, undo, and the GPU
+ * Painted maps of the Terrain-tab patch: data, brushes, undo, and the GPU
  * textures read by core/shaders/paintMaps.glsl.
  *
  * Every layer covers the whole patch with a PAINT_RES² vertex-centred grid

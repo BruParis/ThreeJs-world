@@ -4,7 +4,7 @@
 // terrain patch.  Where the patch lies on the planet is given by a small
 // "direction texture": a grid of unit vectors, computed on the CPU, that maps
 // the patch square onto the sphere (see core/terrain/PatchDomain).  The same
-// code therefore bakes a World-tab quadtree cell and the flat Shaders-tab patch.
+// code therefore bakes a World-tab quadtree cell and the flat Terrain-tab patch.
 // The direction grid extends uDirMargin samples beyond each patch edge.
 //
 // Baked textures are vertex-centred: the first / last texel lie exactly on the

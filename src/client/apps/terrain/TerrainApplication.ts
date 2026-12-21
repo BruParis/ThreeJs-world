@@ -1,5 +1,5 @@
 /**
- * Shader Demo tab — flat heightfield terrain.
+ * Terrain tab — flat heightfield terrain.
  *
  * The patch shows, flattened, the terrain the planet has around an anchor point;
  * one scene unit is one terrain unit (see shared/terrain/TerrainParams).
@@ -14,7 +14,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { TabApplication } from '../../tabs/TabManager';
 import { FlyCam } from '@core/FlyCam';
 import { TerrainMesh } from './terrain/TerrainMesh';
-import { buildShaderDemoGUI, ShaderDemoGUIHandle } from './gui/ShaderDemoGUI';
+import { buildTerrainGUI, TerrainGUIHandle } from './gui/TerrainGUI';
 import { BiomeLayout } from './biomes/BiomeLayout';
 import { BiomeLayoutOverlay } from './biomes/BiomeLayoutOverlay';
 import { BiomeEditor } from './biomes/BiomeEditor';
@@ -23,13 +23,13 @@ import { PaintController } from './paint/PaintController';
 /** Speed of the paint-mode camera glide between drawer, workbench and terrain, 1/s. */
 const PAINT_CAMERA_GLIDE = 6;
 
-export class ShaderDemoApplication implements TabApplication {
+export class TerrainApplication implements TabApplication {
   private renderer:    THREE.WebGLRenderer | null = null;
   private orbitCamera: THREE.PerspectiveCamera | null = null;
   private scene:       THREE.Scene | null = null;
   private controls:    OrbitControls | null = null;
   private flyCam:      FlyCam | null = null;
-  private gui:         ShaderDemoGUIHandle | null = null;
+  private gui:         TerrainGUIHandle | null = null;
 
   private terrain:      TerrainMesh  | null = null;
   private sunLight:     THREE.DirectionalLight | null = null;
@@ -231,7 +231,7 @@ export class ShaderDemoApplication implements TabApplication {
       terrain.params.onChange(() => this.biomeOverlay?.update(terrain.params.patchSize)),
     );
 
-    this.gui = buildShaderDemoGUI(
+    this.gui = buildTerrainGUI(
       contentArea,
       this.terrain,
       this.controls!,

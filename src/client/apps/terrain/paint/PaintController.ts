@@ -1,5 +1,5 @@
 /**
- * Paint mode of the Shaders tab: owns the painted maps, the 3D drawer, the
+ * Paint mode of the Terrain tab: owns the painted maps, the 3D drawer, the
  * brush, and the mouse / keyboard gestures.
  *
  * While enabled (setEnabled):

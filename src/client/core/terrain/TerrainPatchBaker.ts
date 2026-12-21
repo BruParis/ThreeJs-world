@@ -24,7 +24,7 @@
  * elevation pass blends the per-biome parameters across them.
  *
  * The patch is located on the planet by a PatchDomain, so the same baker
- * serves the flat Shaders-tab patch and the World-tab sphere LOD patches.
+ * serves the flat Terrain-tab patch and the World-tab sphere LOD patches.
  */
 
 import * as THREE from 'three';
