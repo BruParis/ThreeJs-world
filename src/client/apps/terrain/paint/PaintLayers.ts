@@ -69,7 +69,7 @@ export interface PaintLayerDef {
   format(v: number, P: TerrainParams): string;
 }
 
-const isStdNoise = (P: TerrainParams) => !P.isOctaveNoise && P.noiseType !== NOISE_TYPE_GAUSSIAN;
+const isStdNoise = (P: TerrainParams) => !P.isOctaveNoise && P.noiseType !== NOISE_TYPE_GAUSSIAN && !P.isBiomeNoise;
 const always     = () => true;
 const fixed      = (digits: number) => (v: number) => v.toFixed(digits);
 

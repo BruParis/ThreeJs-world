@@ -100,6 +100,8 @@ export const NOISE_TYPE_GABOR    = 7;
 export const NOISE_TYPE_WORLEY   = 9;
 export const NOISE_TYPE_CURL     = 10;
 export const NOISE_TYPE_STONE    = 11;
+/** Each biome with its own noise (TerrainParams.biomeNoiseType). */
+export const NOISE_TYPE_BIOME    = 12;
 
 /** Noise types of the Terrain panel, by name. */
 export const NOISE_TYPE_OPTIONS = {
@@ -111,7 +113,23 @@ export const NOISE_TYPE_OPTIONS = {
   Stone:           NOISE_TYPE_STONE,
   Gabor:           NOISE_TYPE_GABOR,
   Worley:          NOISE_TYPE_WORLEY,
+  Biome:           NOISE_TYPE_BIOME,
 } as const;
+
+/**
+ * Noise types a biome can have, by name.  Their order is the slot order of
+ * the biome noise in the shader (BIOME_NOISE_TYPES, terrainNoise.glsl).
+ */
+export const BIOME_NOISE_OPTIONS = {
+  FractalNoise: NOISE_TYPE_FRACTAL,
+  Gabor:        NOISE_TYPE_GABOR,
+  Worley:       NOISE_TYPE_WORLEY,
+  Curl:         NOISE_TYPE_CURL,
+  Stone:        NOISE_TYPE_STONE,
+} as const;
+
+/** Noise types of BIOME_NOISE_OPTIONS, by slot. */
+export const BIOME_NOISE_TYPES: number[] = Object.values(BIOME_NOISE_OPTIONS);
 
 /** Ranges of the biome transition parameters (km): sliders, paint, World noise. */
 export const BIOME_TRANSITION_KM_RANGE  = { min: 50, max: 300 } as const;
@@ -296,6 +314,21 @@ export class TerrainParams {
    */
   biomeAmpScale: BiomeValues = landBiomeValues(1.0);
   /**
+   * Land biomes: noise type (BIOME_NOISE_OPTIONS), used with the Biome noise
+   * type.  Blended across land boundaries like the base level.
+   */
+  biomeNoiseType: BiomeValues = {
+    ...landBiomeValues(NOISE_TYPE_FRACTAL),
+    [BIOME_ANCIENT_OROGEN]:   NOISE_TYPE_GABOR,
+    [BIOME_OROGEN_LOW]:       NOISE_TYPE_GABOR,
+    [BIOME_OROGEN_MODERATE]:  NOISE_TYPE_GABOR,
+    [BIOME_OROGEN_HIGH]:      NOISE_TYPE_GABOR,
+    [BIOME_OROGEN_VERY_HIGH]: NOISE_TYPE_GABOR,
+    [BIOME_BASIN]:            NOISE_TYPE_STONE,
+    [BIOME_MAGMATIC]:         NOISE_TYPE_STONE,
+    [BIOME_IGNEOUS_PROVINCE]: NOISE_TYPE_STONE,
+  };
+  /**
    * Land biomes: minimum elevation above sea level, km.  The terrain
    * below twice this height is damped towards it (biomeSample).
    */
@@ -311,6 +344,23 @@ export class TerrainParams {
   /** Parameters of the active octave noise (the fractal noise's for the other types). */
   get octaveNoiseParams(): FractalNoiseParams {
     return this.collectionNoiseParams[this.noiseType] ?? this.fractalNoiseParams;
+  }
+
+  /** Whether each biome has its own noise (biomeNoiseType). */
+  get isBiomeNoise(): boolean {
+    return this.noiseType === NOISE_TYPE_BIOME;
+  }
+
+  /** Parameters of the noise of a biome: its own noise type's with the Biome noise type. */
+  biomeNoiseParams(biome: number): FractalNoiseParams {
+    if (!this.isBiomeNoise) return this.octaveNoiseParams;
+    const type = this.biomeNoiseType[biome] ?? this.biomeNoiseType[BIOME_STANDARD];
+    return this.collectionNoiseParams[type] ?? this.fractalNoiseParams;
+  }
+
+  /** Slot of each biome's noise type in BIOME_NOISE_TYPES, indexed by biome id (ocean: FractalNoise). */
+  biomeNoiseSlots(): number[] {
+    return biomeArray(this.biomeNoiseType, NOISE_TYPE_FRACTAL).map((type) => BIOME_NOISE_TYPES.indexOf(type));
   }
 
   // ── Derived scale values ────────────────────────────────────────────────────

@@ -11,6 +11,7 @@
  */
 
 import { FolderApi } from 'tweakpane';
+import { BIOME_STANDARD } from '@core/terrain/BiomeBoundaries';
 import {
   NOISE_TYPE_GAUSSIAN,
   NOISE_TYPE_OPTIONS,
@@ -85,6 +86,7 @@ export function addScaleSection(folder: FolderApi, ctx: GUIContext): void {
   /** Wavelength, in terrain units, of the coarsest octave of the active base noise. */
   const baseWavelengthUnits = (): number => {
     if (P.isOctaveNoise)                     return 1 / P.octaveNoiseParams.freq;
+    if (P.isBiomeNoise)                      return 1 / P.biomeNoiseParams(BIOME_STANDARD).freq;
     if (P.noiseType === NOISE_TYPE_GAUSSIAN) return P.gaussianParams.sigma * P.patchSize;
     return 1 / P.noiseParams.scale;
   };
@@ -112,7 +114,7 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
 
   const isOctave   = () => P.isOctaveNoise;
   const isGaussian = () => P.noiseType === NOISE_TYPE_GAUSSIAN;
-  const isStdNoise = () => !isOctave() && !isGaussian();
+  const isStdNoise = () => !isOctave() && !isGaussian() && !P.isBiomeNoise;
 
   const elevParams = { type: P.noiseType, elevationOffset: P.elevationOffset };
   folder.addBinding(elevParams, 'type', {

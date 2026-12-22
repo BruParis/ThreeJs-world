@@ -3,6 +3,9 @@ import { GeologicalIntensity, GeologicalType } from '../world/tectonics/data/Pla
 import { getGeologicalColor } from '../world/visualization/GeologyColors';
 import { GEOLOGY_ROWS, GeologyRow, OCEAN_ROWS, OROGEN_ROWS } from '../../shared/biome/BiomeMatrix';
 import { CLIMATE_GROUPS, ClimateGroup, ClimateType } from '../../shared/biome/Climate';
+import { BIOME_NOISE_OPTIONS, terrainParams } from '../../shared/terrain/TerrainParams';
+import { BIOME_OCEAN } from '@core/terrain/BiomeBoundaries';
+import { GEOLOGY_BIOMES, OROGEN_BIOMES } from '../world/lod/TileBiomeBoundaries';
 
 const OROGEN_MARK = '*';
 const PANEL_WIDTH = 320;
@@ -13,6 +16,8 @@ interface MatrixRow {
   geology: string;
   color: [number, number, number];
   orogen: boolean;
+  /** Terrain biome ids of the row (Orogen: every intensity; Oceanic crust: none). */
+  biomes: number[];
   /** Rows of different blocks are separated by a spacer. */
   block: number;
 }
@@ -33,6 +38,12 @@ function rgbCss([r, g, b]: [number, number, number]): string {
   return `rgb(${Math.round(r * 255)}, ${Math.round(g * 255)}, ${Math.round(b * 255)})`;
 }
 
+function geologyBiomes(type: GeologicalType): number[] {
+  if (type === GeologicalType.OROGEN) return [...new Set(Object.values(OROGEN_BIOMES))];
+  const biome = GEOLOGY_BIOMES[type];
+  return biome === BIOME_OCEAN ? [] : [biome];
+}
+
 function geologyRow(row: GeologyRow, block: number): MatrixRow {
   const orogen = row.type === GeologicalType.OROGEN;
   return {
@@ -40,6 +51,7 @@ function geologyRow(row: GeologyRow, block: number): MatrixRow {
     geology: row.label,
     color: getGeologicalColor(row.type, GeologicalIntensity.MODERATE),
     orogen,
+    biomes: geologyBiomes(row.type),
     block,
   };
 }
@@ -55,6 +67,7 @@ function buildRows(): MatrixRow[] {
       geology: `Orogen (${row.label})`,
       color: getGeologicalColor(GeologicalType.OROGEN, row.intensity),
       orogen: true,
+      biomes: [OROGEN_BIOMES[row.intensity]],
       block: 2,
     });
   }
@@ -291,13 +304,13 @@ export class BiomeApplication implements TabApplication {
         this.createField('Geology', row.geology),
         this.createField('Climate', climate),
         ...this.createSection('Biome parameters'),
-        ...this.createSection(`Geology parameters (${row.geology})`),
+        ...this.createGeologySection(`Geology parameters (${row.geology})`, row),
         ...this.createSection(`Climate parameters (${column.type.code})`),
       );
     } else if (row) {
       this.panel.replaceChildren(
         this.createTitle(row.geology),
-        ...this.createSection('Geology parameters'),
+        ...this.createGeologySection('Geology parameters', row),
       );
     } else if (column) {
       this.panel.replaceChildren(
@@ -320,6 +333,38 @@ export class BiomeApplication implements TabApplication {
     title.textContent = text;
     title.style.cssText = 'margin: 24px 0 8px 0; color: #fff;';
     return [title, this.createText('None yet.', '#888')];
+  }
+
+  private createGeologySection(text: string, row: MatrixRow): HTMLElement[] {
+    if (row.biomes.length === 0) return this.createSection(text);
+    const title = document.createElement('h4');
+    title.textContent = text;
+    title.style.cssText = 'margin: 24px 0 8px 0; color: #fff;';
+    return [title, this.createNoiseField(row.biomes)];
+  }
+
+  /** Noise type of the biomes (terrain Noise type "Biome"). */
+  private createNoiseField(biomes: number[]): HTMLDivElement {
+    const select = document.createElement('select');
+    select.style.cssText = 'background: #2a2a44; color: #ddd; border: 1px solid #444; border-radius: 4px;';
+    for (const [name, type] of Object.entries(BIOME_NOISE_OPTIONS)) {
+      const option = document.createElement('option');
+      option.value = String(type);
+      option.textContent = name;
+      select.appendChild(option);
+    }
+    select.value = String(terrainParams.biomeNoiseType[biomes[0]]);
+    select.addEventListener('change', () => {
+      for (const biome of biomes) terrainParams.biomeNoiseType[biome] = Number(select.value);
+      terrainParams.notify('elevation');
+    });
+
+    const div = document.createElement('div');
+    const label = this.createText('Noise: ', '#888');
+    label.style.display = 'inline';
+    div.appendChild(label);
+    div.appendChild(select);
+    return div;
   }
 
   private createField(name: string, value: string): HTMLDivElement {

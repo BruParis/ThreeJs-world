@@ -42,7 +42,7 @@ import type { Halfedge } from '@core/halfedge/Halfedge';
 const MAX_RINGS = 6;
 
 /** Biome of each geological type (orogens: see OROGEN_BIOMES). */
-const GEOLOGY_BIOMES: Record<GeologicalType, number> = {
+export const GEOLOGY_BIOMES: Record<GeologicalType, number> = {
   [GeologicalType.UNKNOWN]:          BIOME_STANDARD,
   [GeologicalType.SHIELD]:           BIOME_SHIELD,
   [GeologicalType.PLATFORM]:         BIOME_PLATFORM,
@@ -57,7 +57,7 @@ const GEOLOGY_BIOMES: Record<GeologicalType, number> = {
 };
 
 /** Biome of an orogen tile, by the intensity assigned to it. */
-const OROGEN_BIOMES: Record<GeologicalIntensity, number> = {
+export const OROGEN_BIOMES: Record<GeologicalIntensity, number> = {
   [GeologicalIntensity.NONE]:      BIOME_OROGEN_LOW,
   [GeologicalIntensity.VERY_LOW]:  BIOME_OROGEN_LOW,
   [GeologicalIntensity.LOW]:       BIOME_OROGEN_LOW,

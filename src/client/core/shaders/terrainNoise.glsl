@@ -58,8 +58,53 @@
 
 // The octave noise types share the uFractal* parameters and the amp: the
 // fractal noise (4) and the noise collection (noiseCollection3.glsl), whose
-// active type is the define COLLECTION_NOISE.
-#ifdef COLLECTION_NOISE
+// active type is the define COLLECTION_NOISE.  With BIOME_NOISE_SLOTS, each
+// biome has its own octave noise type (a slot, uBiomeNoise* parameters).
+#if defined(BIOME_NOISE_SLOTS)
+bool octaveNoiseType() { return true; }
+
+// Weight of each slot at the point being baked (biomeNoiseWeights), set by
+// the compute pass.
+float biomeNoiseWeight[BIOME_NOISE_SLOTS];
+
+// Noise of slot k times its amp, with its gradient (0 for the types without one).
+vec4 _biomeSlotNoise(int k, vec3 P, vec3 up) {
+  int type = uBiomeNoiseType[k];
+  vec4 n = type == 4
+    ? FractalNoise3(P, uBiomeNoiseFreq[k], uBiomeNoiseOctaves[k], uBiomeNoiseLacunarity[k], uBiomeNoiseGain[k], uBandTexel)
+    : collectionNoise3(type, P, up, uBiomeNoiseFreq[k], uBiomeNoiseOctaves[k], uBiomeNoiseLacunarity[k],
+                       uBiomeNoiseGain[k], uBandTexel);
+  return uBiomeNoiseAmp[k] * n;
+}
+
+// The slot noises weighted by biomeNoiseWeight, with their gradient.  With
+// needSlope, the gradient of the slots without one is taken by central differences.
+vec4 _biomeNoise(vec3 P, vec3 up, bool needSlope) {
+  vec3 t1, t2;
+  terrainTangentBasis(up, t1, t2);
+  vec4 sum = vec4(0.0);
+  // uLoopGuard: loops not unrolled, the noises compiled once (shader size).
+  for (int k = 0; k < BIOME_NOISE_SLOTS + uLoopGuard; k++) {
+    float w = biomeNoiseWeight[k];
+    if (w <= 0.0) continue;
+    int  type = uBiomeNoiseType[k];
+    vec4 n    = _biomeSlotNoise(k, P, up);
+    if (needSlope && type != 4 && !collectionHasGradient(type)) {
+      float GE = 0.05 / uBiomeNoiseFreq[k];
+      float d1 = 0.0, d2 = 0.0;
+      for (int j = 0; j < 4 + uLoopGuard; j++) {
+        float s = (j == 0 || j == 2) ? -1.0 : 1.0;
+        float f = _biomeSlotNoise(k, P + (j < 2 ? t1 : t2) * (s * GE), up).x;
+        if (j < 2) d1 += s * f;
+        else       d2 += s * f;
+      }
+      n.yzw = (t1 * d1 + t2 * d2) / (2.0 * GE);
+    }
+    sum += w * n;
+  }
+  return sum;
+}
+#elif defined(COLLECTION_NOISE)
 bool octaveNoiseType() { return true; }
 
 // Collection noise times amp, with its gradient (amp treated as a constant).
@@ -103,7 +148,9 @@ float _gaussian3D(vec3 P) {
 
 // Returns raw noise in [-1, 1] for the active noise type.
 float baseNoise(vec3 P) {
-#ifdef COLLECTION_NOISE
+#if defined(BIOME_NOISE_SLOTS)
+  return _biomeNoise(P, normalize(P), false).x;
+#elif defined(COLLECTION_NOISE)
   return _collectionNoise(P, normalize(P)).x;
 #else
   if (uNoiseType == 3) return _gaussian3D(P) * 2.0 - 1.0;
@@ -120,6 +167,12 @@ float baseNoise(vec3 P) {
 // types that have no analytic derivative).
 void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope, out float rawN, out vec3 slope) {
   slope = vec3(0.0);
+
+#ifdef BIOME_NOISE_SLOTS
+  vec4 b = _biomeNoise(P, up, needSlope);
+  rawN  = b.x;
+  slope = b.yzw - up * dot(b.yzw, up);
+#else
 
   if (uNoiseType == 4) {
     // FractalNoise3 tracks its derivative analytically.  amp is treated as a
@@ -158,9 +211,22 @@ void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope, out float rawN, out vec3
     else       d2 += s * f;
   }
   slope = (t1 * d1 + t2 * d2) / (2.0 * GE);
+#endif
 }
 
 // ── Pipeline: position → elevation + ridgeMap + erosionDepth ─────────────────
+
+// Amp of the octave noise at P: the slot amps weighted by biomeNoiseWeight
+// with BIOME_NOISE_SLOTS, the (painted) fractal amp otherwise.
+float noiseAmp(vec3 P) {
+#ifdef BIOME_NOISE_SLOTS
+  float a = 0.0;
+  for (int k = 0; k < BIOME_NOISE_SLOTS; k++) a += biomeNoiseWeight[k] * uBiomeNoiseAmp[k];
+  return a;
+#else
+  return paintLayer0(P).w;
+#endif
+}
 
 void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope, float ampScale,
                       out float outElev, out float outRidge, out float outErosionDepth,
@@ -209,7 +275,7 @@ void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope, float am
   // its peaks are at about 0.6 * amp (as in the shadertoy), and the erosion runs
   // at amp = EROSION_TUNED_AMP, so amp is a pure vertical scale of the result.
   // The other noise types are already in [-1, 1].
-  float amp         = max(l0.w * ampScale, 1e-6);
+  float amp         = max(noiseAmp(P) * ampScale, 1e-6);
   float fadeRange   = octaveNoiseType() ? 0.6 * amp : 1.0;
   float heightScale = octaveNoiseType() ? EROSION_TUNED_AMP / amp : 1.0;
 

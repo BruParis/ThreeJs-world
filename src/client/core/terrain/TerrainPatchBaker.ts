@@ -55,6 +55,7 @@ import {
 import {
   BIOME_EDGE_LAMBDA_KM_RANGE,
   BIOME_EDGE_NOISE_KM_RANGE,
+  BIOME_NOISE_TYPES,
   BIOME_TRANSITION_KM_RANGE,
   type TerrainParams,
 } from '../../shared/terrain/TerrainParams';
@@ -238,6 +239,13 @@ export class TerrainPatchBaker {
       uBiomeOceanFloor:       { value: 0 },
       uBiomeBaseLevel:        { value: new Array<number>(BIOME_MAX).fill(0) },
       uBiomeAmpScale:         { value: new Array<number>(BIOME_MAX).fill(1) },
+      uBiomeNoiseSlot:        { value: new Array<number>(BIOME_MAX).fill(0) },
+      uBiomeNoiseType:        { value: BIOME_NOISE_TYPES },
+      uBiomeNoiseFreq:        { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(1) },
+      uBiomeNoiseOctaves:     { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(1) },
+      uBiomeNoiseLacunarity:  { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(2) },
+      uBiomeNoiseGain:        { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(0.5) },
+      uBiomeNoiseAmp:         { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(1) },
       uBiomeLandFloor:        { value: 0 },
       uBiomeSeaRaw:           { value: 0 },
       uPaintEnabled:          { value: 0 },
@@ -402,13 +410,19 @@ export class TerrainPatchBaker {
     if (params.detailNoiseEnabled) this.bakeDetail(patch, params);
   }
 
-  /** Compiles the active noise of the collection, if any, into the elevation pass. */
-  private setCollectionNoise(params: TerrainParams): void {
-    const type = params.noiseType in params.collectionNoiseParams ? params.noiseType : undefined;
+  /**
+   * Compiles the noise into the elevation pass: the active noise of the
+   * collection (COLLECTION_NOISE), or every biome noise type (BIOME_NOISE_SLOTS).
+   */
+  private setNoiseDefines(params: TerrainParams): void {
+    const collection = params.noiseType in params.collectionNoiseParams ? params.noiseType : undefined;
+    const biome      = params.isBiomeNoise ? BIOME_NOISE_TYPES.length : undefined;
     const defines = this.elevationMaterial.defines;
-    if (defines.COLLECTION_NOISE === type) return;
-    if (type === undefined) delete defines.COLLECTION_NOISE;
-    else defines.COLLECTION_NOISE = type;
+    if (defines.COLLECTION_NOISE === collection && defines.BIOME_NOISE_SLOTS === biome) return;
+    if (collection === undefined) delete defines.COLLECTION_NOISE;
+    else defines.COLLECTION_NOISE = collection;
+    if (biome === undefined) delete defines.BIOME_NOISE_SLOTS;
+    else defines.BIOME_NOISE_SLOTS = biome;
     this.elevationMaterial.needsUpdate = true;
   }
 
@@ -422,7 +436,7 @@ export class TerrainPatchBaker {
     this.setCommonUniforms(u, patch, n, params);
     u.uBakeBorder.value = 1;
 
-    this.setCollectionNoise(params);
+    this.setNoiseDefines(params);
     u.uPermTex.value          = this.getPermTexture(params.noiseParams.seed);
     u.uNoiseType.value        = params.noiseType;
     u.uNoiseScale.value       = params.noiseParams.scale;
@@ -442,6 +456,14 @@ export class TerrainPatchBaker {
     u.uFractalLacunarity.value = params.octaveNoiseParams.lacunarity;
     u.uFractalGain.value       = params.octaveNoiseParams.gain;
     u.uFractalAmp.value        = params.octaveNoiseParams.amp;
+
+    const slotParams = BIOME_NOISE_TYPES.map((type) => params.collectionNoiseParams[type] ?? params.fractalNoiseParams);
+    u.uBiomeNoiseSlot.value       = params.biomeNoiseSlots();
+    u.uBiomeNoiseFreq.value       = slotParams.map((p) => p.freq);
+    u.uBiomeNoiseOctaves.value    = slotParams.map((p) => p.octaves);
+    u.uBiomeNoiseLacunarity.value = slotParams.map((p) => p.lacunarity);
+    u.uBiomeNoiseGain.value       = slotParams.map((p) => p.gain);
+    u.uBiomeNoiseAmp.value        = slotParams.map((p) => p.amp);
 
     u.uErosionEnabled.value        = params.erosionEnabled ? 1 : 0;
     u.uErosionOctaves.value        = params.erosionOctaves;

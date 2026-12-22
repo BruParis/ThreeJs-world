@@ -29,6 +29,8 @@
 // Exposes:
 //   void  biomeLocate(vec3 dir, float fadeDist, out int own, out float coast, out float W, out float dist[BIOME_MAX])
 //   float biomeBlend(float values[BIOME_MAX], int own, float W, float dist[BIOME_MAX])
+//   void  biomeNoiseWeights(int own, float W, float dist[BIOME_MAX], out float w[BIOME_NOISE_SLOTS])
+//     (with BIOME_NOISE_SLOTS)
 //   void  biomeSample(int own, float coast, float W, float e,
 //                     out float elev, out float relief, out float oceanWeight)
 //
@@ -57,6 +59,10 @@ uniform float uBiomeBaseLevel[BIOME_MAX];
 uniform float uBiomeAmpScale[BIOME_MAX];
 // Land biomes: minimum elevation above sea level (raw).
 uniform float uBiomeLandFloor;
+#ifdef BIOME_NOISE_SLOTS
+// Noise slot of each biome (uBiomeNoiseType, elevationCompute.frag.glsl).
+uniform int   uBiomeNoiseSlot[BIOME_MAX];
+#endif
 
 uniform float uBiomeSeaRaw;      // sea level, raw elevation (seaLevel - offset)
 uniform float uBiomeGridSize;    // biome grid points per side over the patch
@@ -205,6 +211,27 @@ float biomeBlend(float values[BIOME_MAX], int own, float W, float dist[BIOME_MAX
   }
   return sum / wsum;
 }
+
+#ifdef BIOME_NOISE_SLOTS
+// Weight of each noise slot at the point located by biomeLocate: the land
+// weights of biomeBlend summed per slot of the biomes, normalised; in the
+// ocean, 1 for the ocean's slot.
+void biomeNoiseWeights(int own, float W, float dist[BIOME_MAX], out float w[BIOME_NOISE_SLOTS]) {
+  for (int k = 0; k < BIOME_NOISE_SLOTS; k++) w[k] = 0.0;
+  if (own == BIOME_OCEAN) {
+    w[uBiomeNoiseSlot[BIOME_OCEAN]] = 1.0;
+    return;
+  }
+  float wsum = 0.0;
+  for (int b = 0; b < BIOME_MAX; b++) {
+    if (b == BIOME_OCEAN) continue;
+    float wb = (b == own) ? 1.0 : 1.0 - smoothstep(0.0, W, dist[b]);
+    w[uBiomeNoiseSlot[b]] += wb;
+    wsum += wb;
+  }
+  for (int k = 0; k < BIOME_NOISE_SLOTS; k++) w[k] /= wsum;
+}
+#endif
 
 // Final elevation from the boundary query (biomeLocate) and the terrain
 // elevation e (already at the blended base level).

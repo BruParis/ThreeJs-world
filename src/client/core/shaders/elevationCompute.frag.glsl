@@ -35,7 +35,8 @@
 // the nearest boundary, radians).
 //
 // Defines (TerrainPatchBaker): BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN, BIOME_GRID_PASS,
-// COLLECTION_NOISE (the noise type, when it belongs to noiseCollection3.glsl).
+// COLLECTION_NOISE (the noise type, when it belongs to noiseCollection3.glsl),
+// BIOME_NOISE_SLOTS (number of biome noise types, with the Biome noise type).
 
 #include "terrainSample.glsl"
 #include "patchBake.glsl"
@@ -53,6 +54,15 @@ uniform int   uFractalOctaves;
 uniform float uFractalLacunarity;
 uniform float uFractalGain;
 uniform float uFractalAmp;
+// Biome noise (BIOME_NOISE_SLOTS): noise type and parameters of each slot.
+#ifdef BIOME_NOISE_SLOTS
+uniform int   uBiomeNoiseType[BIOME_NOISE_SLOTS];
+uniform float uBiomeNoiseFreq[BIOME_NOISE_SLOTS];
+uniform int   uBiomeNoiseOctaves[BIOME_NOISE_SLOTS];
+uniform float uBiomeNoiseLacunarity[BIOME_NOISE_SLOTS];
+uniform float uBiomeNoiseGain[BIOME_NOISE_SLOTS];
+uniform float uBiomeNoiseAmp[BIOME_NOISE_SLOTS];
+#endif
 uniform int   uErosionEnabled;
 uniform int   uErosionOctaves;
 uniform float uErosionScale;
@@ -85,7 +95,7 @@ layout(location = 2) out vec4 fragBase;
 #include "../noise/simplex.glsl"
 #include "../noise/perlin.glsl"
 #include "../noise/fractalNoise3.glsl"
-#ifdef COLLECTION_NOISE
+#if defined(COLLECTION_NOISE) || defined(BIOME_NOISE_SLOTS)
 #include "../noise/noiseCollection3.glsl"
 #endif
 #include "../noise/noiseLadder.glsl"
@@ -140,6 +150,9 @@ void main() {
   // Coastline.
   int own; float coast, W; float dist[BIOME_MAX];
   biomeLocate(up, grid.b, own, coast, W, dist);
+#ifdef BIOME_NOISE_SLOTS
+  biomeNoiseWeights(own, W, dist, biomeNoiseWeight);
+#endif
 
   // Terrain.
   float e, ridge, erosionDepth, baseNoise, rawElev, relief, oceanWeight;
@@ -151,7 +164,7 @@ void main() {
 
   float baseElev, baseRelief, baseOcean;
   biomeSample(own, coast, W, level, baseElev, baseRelief, baseOcean);
-  fragBase = vec4(baseElev, paintLayer0(P).w * ampScale, 0.0, 1.0);
+  fragBase = vec4(baseElev, noiseAmp(P) * ampScale, 0.0, 1.0);
 }
 
 #endif
