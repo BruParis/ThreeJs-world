@@ -59,6 +59,9 @@ export function addVegetationSection(folder: FolderApi, ctx: GUIContext): void {
     density:      P.treeDensity,
     bumpStrength: P.treeBumpStrength,
     bumpFreq:     P.treeBumpFreq,
+    crownKm:      P.treeCrownKm,
+    crownHeight:  P.treeCrownHeightKm,
+    coverKm:      P.treeCoverDistanceKm,
   };
   const applyElev = () => {
     P.treeElevMax = t.elevTop;
@@ -88,6 +91,12 @@ export function addVegetationSection(folder: FolderApi, ctx: GUIContext): void {
     .on('change', ({ value }) => { P.treeNoisePow = value; upd.trees(); });
   trees.addBinding(t, 'density',   { label: 'Density',     min: 0.1,   max: 5.0,  step: 0.1 })
     .on('change', ({ value }) => { P.treeDensity = value; upd.trees(); });
+  trees.addBinding(t, 'crownKm',     { label: 'Crown size (km)',   min: 0.05, max: 3,   step: 0.05 })
+    .on('change', ({ value }) => { P.treeCrownKm = value; P.notify('display'); });
+  trees.addBinding(t, 'crownHeight', { label: 'Crown height (km)', min: 0.01, max: 1,   step: 0.01 })
+    .on('change', ({ value }) => { P.treeCrownHeightKm = value; P.notify('display'); });
+  trees.addBinding(t, 'coverKm',     { label: 'Cover dist. (km)',  min: 2,    max: 400, step: 1 })
+    .on('change', ({ value }) => { P.treeCoverDistanceKm = value; P.notify('display'); });
 
   const canopy = folder.addFolder({ title: 'Canopy Bump', expanded: false });
   canopy.addBinding(t, 'bumpStrength', { label: 'Strength',  min: 0.0, max: 2.0,   step: 0.05 })

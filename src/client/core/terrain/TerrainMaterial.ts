@@ -218,7 +218,6 @@ export class TerrainMaterial {
   private vertexState(params: TerrainParams) {
     return {
       elevationTexture:   this.patch.elevationTarget.textures[0],
-      treeDensityTexture: this.patch.treeTarget.texture,
       elevationOffset:    params.elevationOffset,
       seaLevel:           params.seaLevel,
       verticalScale:      params.verticalScale,

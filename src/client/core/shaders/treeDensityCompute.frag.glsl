@@ -47,8 +47,8 @@ void main() {
                  && elev_shifted < GRASS_HEIGHT + 0.04
                  && normalY > 0.85;
 
-  // The per-texel noise is deliberately not band-limited here: this density only
-  // drives the small canopy height bias, where per-texel variation is wanted.
+  // The per-texel noise is not band-limited: the tree instances read this
+  // density at their own position.
   float density = clamp01(
     ComputeTreeMap(elev_shifted, ridgeMap, normalY, P, isWater, grassZone, 1.0)
   );

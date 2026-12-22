@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TerrainPatchBaker, type BakedPatch } from '@core/terrain/TerrainPatchBaker';
 import { TerrainMaterial } from '@core/terrain/TerrainMaterial';
+import { TreeCover, tangentPatchCover } from '@core/terrain/TreeCover';
 import {
   tangentFrameFromLatLon,
   tangentFrameRotation,
@@ -72,6 +73,7 @@ export class TerrainMesh {
 
   private _meshes:    THREE.Mesh[] = [];
   private _materials: TerrainMaterial[] = [];
+  private cover: TreeCover | null = null;
 
   /** Signature of everything that defines the patch grid; a change means a full rebuild. */
   private gridSignature = '';
@@ -327,6 +329,7 @@ export class TerrainMesh {
 
   private syncMaterials(): void {
     for (const m of this._materials) m.sync(this.params);
+    this.cover?.sync(this.params);
   }
 
   private disposePatch(): void {
@@ -343,6 +346,11 @@ export class TerrainMesh {
     for (const m of this._materials) m.dispose();
     this._meshes    = [];
     this._materials = [];
+    if (this.cover) {
+      this.scene.remove(this.cover.object);
+      this.cover.dispose();
+      this.cover = null;
+    }
   }
 
   private rebuildMeshes(): void {
@@ -380,6 +388,16 @@ export class TerrainMesh {
         this._materials.push(material);
       }
     }
+
+    const p = this.params;
+    this.cover = new TreeCover(
+      tangentPatchCover(p.patchSize),
+      1 / p.kmPerUnit,                              // one scene unit = one terrain unit
+      this._materials[0].uniforms,
+      this.patch,
+      p,
+    );
+    this.scene.add(this.cover.object);
   }
 
   /**

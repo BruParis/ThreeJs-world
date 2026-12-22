@@ -35,7 +35,6 @@ varying vec3 vViewPosition;
 #include "terrainSample.glsl"
 
 uniform sampler2D uElevationTex;
-uniform sampler2D uTreeDensityTex;
 uniform float uElevOffset;
 uniform float uSeaLevel;
 uniform float uVerticalScale;         // displayed relief, terrain units per unit of elevation
@@ -59,7 +58,6 @@ void main() {
 
   vec2  terrain_elevSize = vec2(textureSize(uElevationTex, 0));
   vec2  terrain_elevUv   = terrainTexelUv(uv, terrain_elevSize);
-  vec2  terrain_treeUv   = terrainTexelUv(uv, vec2(textureSize(uTreeDensityTex, 0)));
   float terrain_rawElev  = texture2D(uElevationTex, terrain_elevUv).r;
 
   // Displacement smoothing: blend towards the 3x3 [1 2 1] weighted average of
@@ -79,8 +77,7 @@ void main() {
       + texture2D(uElevationTex, terrain_elevUv + vec2( o.x,  o.y)).r);
     terrain_rawElev = mix(terrain_rawElev, terrain_avgElev, uDisplacementSmoothing);
   }
-  float terrain_treeDensity = texture2D(uTreeDensityTex, terrain_treeUv).r;
-  float terrain_elev        = terrain_rawElev + uElevOffset + terrain_treeDensity / 100.0;
+  float terrain_elev = terrain_rawElev + uElevOffset;
 
   // Height above sea level, terrain units.  Underwater vertices stay on the sea surface.
   float terrain_height = (max(terrain_elev, uSeaLevel) - uSeaLevel) * uVerticalScale;

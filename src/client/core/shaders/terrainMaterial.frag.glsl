@@ -60,7 +60,6 @@ varying vec3 vViewPosition;
 
 // Baked patch textures and the values shared with the vertex stage.
 uniform sampler2D uElevationTex;    // R = elevation, GBA = gradient (domain frame)
-uniform sampler2D uTreeDensityTex;
 uniform sampler2D uBaseElevTex;     // biome parameters: R = base elevation (terrain without noise), G = effective noise amp
 uniform float     uElevOffset;
 uniform float     uVerticalScale;
@@ -119,10 +118,8 @@ void main() {
   //    normal of the undisplaced surface, so no axis is assumed to be vertical.
   vec3  terrain_up       = normalize(vTerrainUp);
   vec2  terrain_elevUv   = terrainTexelUv(vTerrainUv, vec2(textureSize(uElevationTex, 0)));
-  vec2  terrain_treeUv   = terrainTexelUv(vTerrainUv, vec2(textureSize(uTreeDensityTex, 0)));
   vec4  terrain_elevData = texture2D(uElevationTex, terrain_elevUv);
-  float terrain_elev     = terrain_elevData.r + uElevOffset
-                         + texture2D(uTreeDensityTex, terrain_treeUv).r / 100.0;
+  float terrain_elev     = terrain_elevData.r + uElevOffset;
   vec3  terrain_grad     = terrain_elevData.gba;
   bool  terrain_underwater = terrain_elev < uSeaLevel;
 

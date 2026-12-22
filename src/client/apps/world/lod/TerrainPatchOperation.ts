@@ -21,6 +21,7 @@ import { QuadrantSpec } from '@core/quadtree';
 import { ProjectionManager } from '@core/geometry/SphereProjection';
 import { TerrainPatchBaker, type BakedPatch } from '@core/terrain/TerrainPatchBaker';
 import { TerrainMaterial } from '@core/terrain/TerrainMaterial';
+import { TreeCover, sphereRectCover } from '@core/terrain/TreeCover';
 import { spherePatchDomain, cubeRectDir } from '@core/terrain/PatchDomain';
 import { terrainParams, type TerrainParams, type TerrainChange } from '../../../shared/terrain/TerrainParams';
 import type { BiomeBoundarySet } from '@core/terrain/BiomeBoundaries';
@@ -33,6 +34,7 @@ interface LivePatch {
   baked:    BakedPatch;
   material: TerrainMaterial;
   mesh:     THREE.Mesh;
+  cover:    TreeCover;
   /** CPU copy of the elevation texture, read on demand for camera collision. */
   cpuElevation: Float32Array | null;
 }
@@ -118,6 +120,7 @@ export class TerrainPatchOperation implements IPatchOperation {
           break;
       }
       patch.material.sync(this.params);
+      patch.cover.sync(this.params);
     }
     return true;
   }
@@ -154,7 +157,16 @@ export class TerrainPatchOperation implements IPatchOperation {
     // rendered bounds; visibility is already decided by the LOD system.
     mesh.frustumCulled = false;
 
-    this.live.set(spec.key, { spec, baked, material, mesh, cpuElevation: null });
+    const cover = new TreeCover(
+      sphereRectCover(spec, domain.center, SURFACE_OFFSET),
+      kmToDistance(1),
+      material.uniforms,
+      baked,
+      params,
+    );
+    mesh.add(cover.object);
+
+    this.live.set(spec.key, { spec, baked, material, mesh, cover, cpuElevation: null });
     return mesh;
   }
 
@@ -163,6 +175,7 @@ export class TerrainPatchOperation implements IPatchOperation {
     if (!patch) return;
     (object as THREE.Mesh).geometry.dispose();
     patch.material.dispose();
+    patch.cover.dispose();
     this.baker.disposePatch(patch.baked);
     this.live.delete(key);
   }
@@ -171,6 +184,7 @@ export class TerrainPatchOperation implements IPatchOperation {
     for (const patch of this.live.values()) {
       patch.mesh.geometry.dispose();
       patch.material.dispose();
+      patch.cover.dispose();
       this.baker.disposePatch(patch.baked);
     }
     this.live.clear();

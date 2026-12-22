@@ -108,8 +108,15 @@ export class TerrainGUIManager {
       strengthTimer = setTimeout(() => { strengthTimer = null; params.notify('elevation'); }, 300);
     });
 
-    this.pane.addBinding(toggles, 'trees', { label: 'Trees' })
+    const treeFolder = this.pane.addFolder({ title: 'Trees' });
+    treeFolder.addBinding(toggles, 'trees', { label: 'Enabled' })
       .on('change', ({ value }) => { params.treeEnabled = value; params.notify('trees'); });
+    treeFolder.addBinding(params, 'treeCrownKm', { label: 'Crown size (km)', min: 0.05, max: 3, step: 0.05 })
+      .on('change', () => params.notify('display'));
+    treeFolder.addBinding(params, 'treeCrownHeightKm', { label: 'Crown height (km)', min: 0.01, max: 1, step: 0.01 })
+      .on('change', () => params.notify('display'));
+    treeFolder.addBinding(params, 'treeCoverDistanceKm', { label: 'Cover dist. (km)', min: 2, max: 400, step: 1 })
+      .on('change', () => params.notify('display'));
     this.pane.addBinding(toggles, 'detailNoise', { label: 'Detail noise' })
       .on('change', ({ value }) => { params.detailNoiseEnabled = value; params.notify('detail'); });
 

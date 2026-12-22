@@ -11,7 +11,6 @@ export const TERRAIN_SEA_LEVEL = 0.35;
 
 export interface TerrainVertexUniformState {
   elevationTexture:    THREE.Texture | null;
-  treeDensityTexture:  THREE.Texture | null;
   elevationOffset:     number;
   seaLevel:            number;
   /** Displayed relief, terrain units per unit of elevation. */
@@ -31,7 +30,6 @@ export interface TerrainVertexUniformState {
 export function createTerrainVertexUniforms(s: TerrainVertexUniformState): Record<string, THREE.IUniform> {
   const u: Record<string, THREE.IUniform> = {
     uElevationTex:    { value: null },
-    uTreeDensityTex:  { value: null },
     uElevOffset:      { value: 0 },
     uSeaLevel:        { value: 0 },
     uVerticalScale:   { value: 1 },
@@ -47,7 +45,6 @@ export function createTerrainVertexUniforms(s: TerrainVertexUniformState): Recor
 
 export function syncTerrainVertexUniforms(u: Record<string, THREE.IUniform>, s: TerrainVertexUniformState): void {
   u.uElevationTex.value   = s.elevationTexture;
-  u.uTreeDensityTex.value = s.treeDensityTexture;
   u.uElevOffset.value     = s.elevationOffset;
   u.uSeaLevel.value       = s.seaLevel;
   u.uVerticalScale.value  = s.verticalScale;

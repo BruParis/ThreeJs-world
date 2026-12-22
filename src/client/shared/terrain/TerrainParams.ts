@@ -271,6 +271,12 @@ export class TerrainParams {
   treeDensity      = DEFAULT_TREE_DENSITY;
   treeBumpStrength = DEFAULT_TREE_BUMP_STRENGTH;
   treeBumpFreq     = DEFAULT_TREE_BUMP_FREQ;
+  /** Crown cell of the tree cover, km (about one crown per cell). */
+  treeCrownKm         = 0.4;
+  /** Crown height of the tree cover, km. */
+  treeCrownHeightKm   = 0.15;
+  /** Distance from the camera within which the tree cover is drawn, km. */
+  treeCoverDistanceKm = 100;
 
   // ── Biomes ──────────────────────────────────────────────────────────────────
   // Where each biome lies is given per patch (biome boundaries); these are the
