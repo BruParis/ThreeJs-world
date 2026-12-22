@@ -54,6 +54,10 @@ export class NoiseApplication implements TabApplication {
       this.createButton('basic', 'Basic'),
       this.createButton('domainWarp', 'Domain warp'),
       this.createButton('erosion', 'Erosion'),
+      this.createButton('curl', 'Curl'),
+      this.createButton('stone', 'Stone'),
+      this.createButton('gabor', 'Gabor'),
+      this.createButton('worley', 'Worley'),
     );
     container.appendChild(bar);
 

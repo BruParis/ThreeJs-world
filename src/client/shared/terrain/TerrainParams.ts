@@ -91,11 +91,27 @@ export interface GaussianParams {
   amplitude: number;  // [0.0, 1.0] peak value
 }
 
-/** Noise type ids — must match the uNoiseType branches in terrainNoise.glsl. */
+/** Noise type ids — must match terrainNoise.glsl and noiseCollection3.glsl. */
 export const NOISE_TYPE_SIMPLEX  = 0;
 export const NOISE_TYPE_PERLIN   = 1;
 export const NOISE_TYPE_GAUSSIAN = 3;
 export const NOISE_TYPE_FRACTAL  = 4;
+export const NOISE_TYPE_GABOR    = 7;
+export const NOISE_TYPE_WORLEY   = 9;
+export const NOISE_TYPE_CURL     = 10;
+export const NOISE_TYPE_STONE    = 11;
+
+/** Noise types of the Terrain panel, by name. */
+export const NOISE_TYPE_OPTIONS = {
+  Simplex:         NOISE_TYPE_SIMPLEX,
+  Perlin:          NOISE_TYPE_PERLIN,
+  Gaussian:        NOISE_TYPE_GAUSSIAN,
+  FractalNoise:    NOISE_TYPE_FRACTAL,
+  Curl:            NOISE_TYPE_CURL,
+  Stone:           NOISE_TYPE_STONE,
+  Gabor:           NOISE_TYPE_GABOR,
+  Worley:          NOISE_TYPE_WORLEY,
+} as const;
 
 /** Ranges of the biome transition parameters (km): sliders, paint, World noise. */
 export const BIOME_TRANSITION_KM_RANGE  = { min: 50, max: 300 } as const;
@@ -175,7 +191,14 @@ export class TerrainParams {
   gaussianParams: GaussianParams = { sigma: 0.4, amplitude: 1.0 };
   noiseParams: NoiseParams = { seed: 42, scale: 2.0, octaves: 4, persistence: 0.5, lacunarity: 2.0 };
   fractalNoiseParams: FractalNoiseParams = { freq: 3.0, octaves: 3, lacunarity: 2.0, gain: 0.1, amp: 0.33 };
-  noiseType = NOISE_TYPE_FRACTAL;
+  /** Parameters of the noise collection (noiseCollection3.glsl), by noise type. */
+  collectionNoiseParams: Record<number, FractalNoiseParams> = {
+    [NOISE_TYPE_GABOR]:   { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
+    [NOISE_TYPE_WORLEY]:  { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
+    [NOISE_TYPE_CURL]:    { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
+    [NOISE_TYPE_STONE]:   { freq: 1.0, octaves: 6, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
+  };
+  noiseType: number = NOISE_TYPE_FRACTAL;
 
   /** Uniform shift applied to the elevation before the sea-level test. */
   elevationOffset = 0.0;
@@ -277,6 +300,18 @@ export class TerrainParams {
    * below twice this height is damped towards it (biomeSample).
    */
   landMinElevationKm = 0.02;
+
+  // ── Active noise ────────────────────────────────────────────────────────────
+
+  /** Whether the noise type is the fractal noise or one of the noise collection. */
+  get isOctaveNoise(): boolean {
+    return this.noiseType === NOISE_TYPE_FRACTAL || this.noiseType in this.collectionNoiseParams;
+  }
+
+  /** Parameters of the active octave noise (the fractal noise's for the other types). */
+  get octaveNoiseParams(): FractalNoiseParams {
+    return this.collectionNoiseParams[this.noiseType] ?? this.fractalNoiseParams;
+  }
 
   // ── Derived scale values ────────────────────────────────────────────────────
 

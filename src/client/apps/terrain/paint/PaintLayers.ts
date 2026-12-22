@@ -22,7 +22,6 @@ import {
   BIOME_EDGE_LAMBDA_KM_RANGE,
   BIOME_EDGE_NOISE_KM_RANGE,
   BIOME_TRANSITION_KM_RANGE,
-  NOISE_TYPE_FRACTAL,
   NOISE_TYPE_GAUSSIAN,
   type TerrainParams,
 } from '../../../shared/terrain/TerrainParams';
@@ -70,7 +69,7 @@ export interface PaintLayerDef {
   format(v: number, P: TerrainParams): string;
 }
 
-const isStdNoise = (P: TerrainParams) => P.noiseType !== NOISE_TYPE_FRACTAL && P.noiseType !== NOISE_TYPE_GAUSSIAN;
+const isStdNoise = (P: TerrainParams) => !P.isOctaveNoise && P.noiseType !== NOISE_TYPE_GAUSSIAN;
 const always     = () => true;
 const fixed      = (digits: number) => (v: number) => v.toFixed(digits);
 
@@ -100,15 +99,15 @@ export const PAINT_LAYERS: readonly PaintLayerDef[] = [
   {
     id: 'fractalGain', label: 'Gain', path: ['Elevation'], slot: { tex: 0, ch: 2 }, kind: 'parameter',
     min: 0.01, max: 1.0,
-    panelValue: (P) => P.fractalNoiseParams.gain,
-    shown: (P) => P.noiseType === NOISE_TYPE_FRACTAL,
+    panelValue: (P) => P.octaveNoiseParams.gain,
+    shown: (P) => P.isOctaveNoise,
     format: fixed(2),
   },
   {
     id: 'fractalAmp', label: 'Amp', path: ['Elevation'], slot: { tex: 0, ch: 3 }, kind: 'parameter',
     min: 0.001, max: 0.6,
-    panelValue: (P) => P.fractalNoiseParams.amp,
-    shown: (P) => P.noiseType === NOISE_TYPE_FRACTAL,
+    panelValue: (P) => P.octaveNoiseParams.amp,
+    shown: (P) => P.isOctaveNoise,
     format: fixed(3),
   },
   {

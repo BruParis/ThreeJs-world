@@ -22,6 +22,9 @@
  *                       grid; arrow lengths are the steepness rescaled from
  *                       [min, max] over the grid to [0, 1] cell
  *   3D                  the surface z = value × Height scale (Preview3D)
+ *
+ * Under the image, a scale gives the values of the greys (Value, arrows) or
+ * the steepness of the brightnesses (Gradient color).
  */
 
 import * as THREE from 'three';
@@ -35,6 +38,8 @@ import { GraphHistory } from './GraphHistory';
 /** Side of the preview image, px: initial value and drag bounds. */
 const PREVIEW_SIZE = { initial: 320, min: 160, max: 1000 };
 const PREVIEW_MARGIN = 12;
+/** Height of the preview around its image (label, controls, scale), px. */
+const PREVIEW_CHROME = 90;
 /** Margin around the nodes when the view is fitted to the graph, px. */
 const FIT_MARGIN = 40;
 /** Range of the Gradient scale slider, as powers of 10. */
@@ -91,6 +96,8 @@ export class NoiseGraphView {
   private readonly gradientScaleLabel: HTMLSpanElement;
   private readonly heightScaleGroup: HTMLSpanElement;
   private readonly heightScaleLabel: HTMLSpanElement;
+  private readonly scale: HTMLDivElement;
+  private readonly scaleTicks: HTMLSpanElement[];
   private readonly preview3D: Preview3D;
   private readonly arrowCanvas: HTMLCanvasElement;
   private readonly arrowTarget = new THREE.WebGLRenderTarget(ARROW_GRID, ARROW_GRID, { type: THREE.FloatType });
@@ -184,7 +191,10 @@ export class NoiseGraphView {
     this.arrowCanvas = document.createElement('canvas');
     this.arrowCanvas.style.cssText = 'position: absolute; left: 0; top: 0; pointer-events: none;';
     image.append(this.previewRenderer.domElement, this.arrowCanvas, this.createResizeHandle());
-    preview.append(this.previewLabel, controls, image);
+    const scale = createScale();
+    this.scale = scale.element;
+    this.scaleTicks = scale.ticks;
+    preview.append(this.previewLabel, controls, image, this.scale);
     this.element.appendChild(preview);
     this.setPreviewSize(PREVIEW_SIZE.initial);
     this.preview3D = new Preview3D(this.previewRenderer.domElement, () => { this.viewDirty = true; });
@@ -223,7 +233,7 @@ export class NoiseGraphView {
   private setPreviewSize(size: number): void {
     const room = Math.min(
       this.element.clientWidth - 2 * PREVIEW_MARGIN,
-      this.element.clientHeight - 2 * PREVIEW_MARGIN - 60,
+      this.element.clientHeight - 2 * PREVIEW_MARGIN - PREVIEW_CHROME,
     );
     const max = room > PREVIEW_SIZE.min ? Math.min(PREVIEW_SIZE.max, room) : PREVIEW_SIZE.max;
     size = Math.round(Math.min(max, Math.max(PREVIEW_SIZE.min, size)));
@@ -294,7 +304,10 @@ export class NoiseGraphView {
     const compiled = target
       ? compileNoiseGraph(this.graph, target)
       : { source: null, type: null, uniforms: [], error: 'No Output node.' };
-    this.valueType = compiled.type;
+    if (compiled.type !== this.valueType) {
+      this.valueType = compiled.type;
+      this.updateScale();
+    }
     const note = this.mode !== 'value' && compiled.type === 'vec2'
       ? ` (${this.mode === '3d' ? '3D' : 'gradient'}: float values only)`
       : '';
@@ -325,6 +338,17 @@ export class NoiseGraphView {
     this.gradientScaleLabel.textContent = this.gradientScale.toPrecision(2);
     this.heightScaleLabel.textContent = this.heightScale.toFixed(2);
     this.preview3D.enabled = this.mode === '3d';
+    this.updateScale();
+  }
+
+  /** Labels the scale for the current mode; hidden in 3D and for vec2 values. */
+  private updateScale(): void {
+    this.scale.style.display = this.mode !== '3d' && this.valueType === 'float' ? '' : 'none';
+    const [min, max] = this.mode === 'gradient' ? [0, 1 / this.gradientScale] : [-1, 1];
+    this.scaleTicks.forEach((tick, i) => {
+      const value = min + ((max - min) * i) / (this.scaleTicks.length - 1);
+      tick.textContent = String(Number(value.toPrecision(3)));
+    });
   }
 
   dispose(): void {
@@ -500,6 +524,24 @@ export class NoiseGraphView {
     ds.offset[0] = FIT_MARGIN / scale - minX;
     ds.offset[1] = FIT_MARGIN / scale - minY;
   }
+}
+
+/** Bar from black to white with 5 evenly spaced tick labels under it. */
+function createScale(): { element: HTMLDivElement; ticks: HTMLSpanElement[] } {
+  const element = document.createElement('div');
+  element.style.cssText = 'padding: 6px 8px 4px; background: #1a1a1a;';
+  const bar = document.createElement('div');
+  bar.style.cssText = 'height: 10px; border: 1px solid #555; background: linear-gradient(to right, #000, #fff);';
+  const labels = document.createElement('div');
+  labels.style.cssText = 'position: relative; height: 14px; margin-top: 2px; font-size: 11px;';
+  const ticks = [0, 25, 50, 75, 100].map((percent) => {
+    const tick = document.createElement('span');
+    tick.style.cssText = `position: absolute; left: ${percent}%; transform: translateX(-${percent}%);`;
+    return tick;
+  });
+  labels.append(...ticks);
+  element.append(bar, labels);
+  return { element, ticks };
 }
 
 /** Label, range input and value label; `onInput` receives the input's value. */

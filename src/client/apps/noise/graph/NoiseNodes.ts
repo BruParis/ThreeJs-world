@@ -235,6 +235,30 @@ export class RidgedNoiseNode extends OctaveNoiseNode {
   }
 }
 
+/** Gabor noise: blended plane waves of random direction and wavelength. */
+export class GaborNoiseNode extends OctaveNoiseNode {
+  static title = 'Gabor noise';
+  protected readonly glslFunction = 'd_gabor';
+
+  constructor(title?: string) {
+    super(title ?? GaborNoiseNode.title);
+    this.setWidgetValue('Octaves', 1);
+    this.setWidgetValue('Gain', 0.5);
+  }
+}
+
+/** Worley noise: per octave 1 - distance to the nearest feature point, in cells. */
+export class WorleyNoiseNode extends OctaveNoiseNode {
+  static title = 'Worley noise';
+  protected readonly glslFunction = 'd_worley';
+
+  constructor(title?: string) {
+    super(title ?? WorleyNoiseNode.title);
+    this.setWidgetValue('Octaves', 1);
+    this.setWidgetValue('Gain', 0.5);
+  }
+}
+
 /** Voronoi distances at p, in cells: F1 (nearest point), F2 (second nearest), F2 - F1, for the seed. */
 export class VoronoiNode extends NoiseNode {
   static title = 'Voronoi';
@@ -710,6 +734,25 @@ export class SmoothStartNode extends OperationNode {
   }
 }
 
+/** Components of a vec2. */
+export class SplitNode extends NoiseNode {
+  static title = 'Split';
+
+  constructor(title?: string) {
+    super(title ?? SplitNode.title);
+    this.addInput('xy', 'vec2');
+    this.addOutput('x', 'float');
+    this.addOutput('y', 'float');
+  }
+
+  compile(ctx: NodeCompileContext): GlslValue[] {
+    const v = ctx.input(this, 0);
+    if (!v) return [ZERO, ZERO];
+    const xy = convert(v, 'vec2').expr;
+    return [{ expr: `d_x(${xy})`, type: 'float' }, { expr: `d_y(${xy})`, type: 'float' }];
+  }
+}
+
 /** Length of a vec2. */
 export class LengthNode extends NoiseNode {
   static title = 'Length';
@@ -815,11 +858,14 @@ export const NODE_TYPES = {
   ridged:      'noise/ridged_noise',
   voronoi:     'noise/voronoi',
   phacelle:    'noise/phacelle_noise',
+  gabor:       'noise/gabor_noise',
+  worley:      'noise/worley_noise',
   divide:      'math/divide',
   clamp:       'math/clamp',
   sign:        'math/sign',
   powInv:      'math/pow_inv',
   smoothStart: 'math/smooth_start',
+  split:       'math/split',
   length:      'math/length',
   normalize:   'math/normalize',
   expCurve:    'math/exp_curve',
@@ -853,6 +899,8 @@ export function registerNoiseNodes(): void {
   LiteGraph.registerNodeType(NODE_TYPES.ridged,      RidgedNoiseNode);
   LiteGraph.registerNodeType(NODE_TYPES.voronoi,     VoronoiNode);
   LiteGraph.registerNodeType(NODE_TYPES.phacelle,    PhacelleNoiseNode);
+  LiteGraph.registerNodeType(NODE_TYPES.gabor,       GaborNoiseNode);
+  LiteGraph.registerNodeType(NODE_TYPES.worley,      WorleyNoiseNode);
   LiteGraph.registerNodeType(NODE_TYPES.add,         AddNode);
   LiteGraph.registerNodeType(NODE_TYPES.subtract,    SubtractNode);
   LiteGraph.registerNodeType(NODE_TYPES.multiply,    MultiplyNode);
@@ -869,6 +917,7 @@ export function registerNoiseNodes(): void {
   LiteGraph.registerNodeType(NODE_TYPES.sign,        SignNode);
   LiteGraph.registerNodeType(NODE_TYPES.powInv,      PowInvNode);
   LiteGraph.registerNodeType(NODE_TYPES.smoothStart, SmoothStartNode);
+  LiteGraph.registerNodeType(NODE_TYPES.split,       SplitNode);
   LiteGraph.registerNodeType(NODE_TYPES.length,      LengthNode);
   LiteGraph.registerNodeType(NODE_TYPES.normalize,   NormalizeNode);
   LiteGraph.registerNodeType(NODE_TYPES.expCurve,    ExpCurveNode);

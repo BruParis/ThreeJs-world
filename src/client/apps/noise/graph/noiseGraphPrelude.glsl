@@ -9,6 +9,7 @@
 // gradient.
 
 #include "../../../core/noise/fractalNoise3.glsl"
+#include "../../../core/noise/noiseCollection3.glsl"
 
 in vec2 vUv;
 out vec4 fragColor;
@@ -166,6 +167,17 @@ vec4 ridgedNoise3(vec3 p, float freq, int octaves, float lacunarity, float gain)
 vec3 d_ridged(mat3x2 p, float seed, float freq, float octaves, float lacunarity, float gain) {
   vec3 q = vec3(p[0], SLICE_Z) + seedOffset(seed);
   return d_noise(ridgedNoise3(q, freq, int(octaves), lacunarity, gain), p);
+}
+
+// Gabor and Worley noise of the terrain (noiseCollection3.glsl).
+vec3 d_gabor(mat3x2 p, float seed, float freq, float octaves, float lacunarity, float gain) {
+  vec3 q = vec3(p[0], SLICE_Z) + seedOffset(seed);
+  return d_noise(octaveNoise3(NOISE_GABOR, q, freq, int(octaves), lacunarity, gain, 0.0), p);
+}
+
+vec3 d_worley(mat3x2 p, float seed, float freq, float octaves, float lacunarity, float gain) {
+  vec3 q = vec3(p[0], SLICE_Z) + seedOffset(seed);
+  return d_noise(octaveNoise3(NOISE_WORLEY, q, freq, int(octaves), lacunarity, gain, 0.0), p);
 }
 
 // Voronoi distances F1 and F2 (nearest and second nearest feature point, in

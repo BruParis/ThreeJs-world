@@ -5,12 +5,20 @@
  *   domainWarp   f = fbm(p + f), f = 0 at the first step, run Steps times:
  *                  Steps = 3 gives fbm(p + fbm(p + fbm(p)))
  *   erosion      the erosion of the Terrain tab in blocks (buildErosion)
+ *
+ * The noise collection of the terrain (core/noise/noiseCollection3.glsl):
+ *   curl         length of the slope of a noise
+ *   stone        fbm(p + 0.4 · slope of fbm)
+ *   gabor        the Gabor noise block
+ *   worley       the Worley noise block
  */
 
 import { LGraph, LGraphGroup, LiteGraph } from '@comfyorg/litegraph';
 import { NODE_TYPES, NoiseNode } from './NoiseNodes';
 
-export type ExampleGraph = 'basic' | 'domainWarp' | 'erosion';
+export type ExampleGraph =
+  | 'basic' | 'domainWarp' | 'erosion'
+  | 'curl' | 'stone' | 'gabor' | 'worley';
 
 function addNode(
   graph: LGraph, type: string, x: number, y: number, widgets: Record<string, number> = {}, title?: string,
@@ -334,10 +342,77 @@ function buildErosion(graph: LGraph): void {
   ridgeInv.connect(0, ridgeMap, 1);
 }
 
+/**
+ * Fractal noise at q = Frequency · position, and its slope with respect to q.
+ * The slope of octave i is weighted by (2 · gain)^i.
+ */
+function addSlopeNoise(graph: LGraph, octaves: number, gain: number) {
+  const position  = addNode(graph, NODE_TYPES.position, 40, 60);
+  const frequency = addNode(graph, NODE_TYPES.constant, 40, 180, { Value: 3 }, 'Frequency');
+  const q         = addNode(graph, NODE_TYPES.multiply, 300, 60, {}, 'q');
+  const fractal   = addNode(graph, NODE_TYPES.fractal, 500, 60, { Frequency: 1, Octaves: octaves, Gain: gain });
+  const slope     = addNode(graph, NODE_TYPES.divide, 780, 60, {}, 'Slope');
+  position.connect(0, q, 0);
+  frequency.connect(0, q, 1);
+  q.connect(0, fractal, 0);
+  fractal.connect(1, slope, 0);
+  frequency.connect(0, slope, 1);
+  return { q, slope };
+}
+
+function buildCurl(graph: LGraph): void {
+  const { slope } = addSlopeNoise(graph, 1, 0.5);
+  const length = addNode(graph, NODE_TYPES.length, 980, 60);
+  const range  = addNode(graph, NODE_TYPES.scaleOffset, 1180, 60, { Scale: 1.41, Offset: -1 });
+  const output = addNode(graph, NODE_TYPES.output, 1460, 60);
+  slope.connect(0, length, 0);
+  length.connect(0, range, 0);
+  range.connect(0, output, 0);
+}
+
+function buildStone(graph: LGraph): void {
+  const { q, slope } = addSlopeNoise(graph, 6, 0.25);
+  const shift   = addNode(graph, NODE_TYPES.scaleOffset, 980, 60, { Scale: 0.4 }, 'Shift');
+  const warped  = addNode(graph, NODE_TYPES.add, 1260, 60, {}, 'q + shift');
+  const fractal = addNode(graph, NODE_TYPES.fractal, 1460, 60, { Frequency: 1, Octaves: 6, Gain: 0.5 });
+  const output  = addNode(graph, NODE_TYPES.output, 1740, 60);
+  slope.connect(0, shift, 0);
+  q.connect(0, warped, 0);
+  shift.connect(0, warped, 1);
+  warped.connect(0, fractal, 0);
+  fractal.connect(0, output, 0);
+}
+
+function buildGabor(graph: LGraph): void {
+  const position = addNode(graph, NODE_TYPES.position, 80, 160);
+  const noise    = addNode(graph, NODE_TYPES.gabor, 300, 140);
+  const output   = addNode(graph, NODE_TYPES.output, 600, 160);
+  position.connect(0, noise, 0);
+  noise.connect(0, output, 0);
+}
+
+function buildWorley(graph: LGraph): void {
+  const position = addNode(graph, NODE_TYPES.position, 80, 160);
+  const worley   = addNode(graph, NODE_TYPES.worley, 300, 140);
+  const range    = addNode(graph, NODE_TYPES.scaleOffset, 580, 140, { Scale: 2, Offset: -1 }, '[0, 1] → [-1, 1]');
+  const output   = addNode(graph, NODE_TYPES.output, 860, 160);
+  position.connect(0, worley, 0);
+  worley.connect(0, range, 0);
+  range.connect(0, output, 0);
+}
+
+const BUILDERS: Record<ExampleGraph, (graph: LGraph) => void> = {
+  basic:      buildBasic,
+  domainWarp: buildDomainWarp,
+  erosion:    buildErosion,
+  curl:       buildCurl,
+  stone:      buildStone,
+  gabor:      buildGabor,
+  worley:     buildWorley,
+};
+
 /** Replaces the content of `graph` with an example. */
 export function loadExampleGraph(graph: LGraph, example: ExampleGraph): void {
   graph.clear();
-  if (example === 'basic') buildBasic(graph);
-  else if (example === 'domainWarp') buildDomainWarp(graph);
-  else buildErosion(graph);
+  BUILDERS[example](graph);
 }

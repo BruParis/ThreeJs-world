@@ -12,7 +12,7 @@
  */
 
 import { Pane } from 'tweakpane';
-import { type TerrainParams } from '../../../shared/terrain/TerrainParams';
+import { NOISE_TYPE_OPTIONS, type TerrainParams } from '../../../shared/terrain/TerrainParams';
 import type { TerrainPatchOutline } from '../visualization/TerrainPatchOutline';
 
 export class TerrainGUIManager {
@@ -86,11 +86,15 @@ export class TerrainGUIManager {
     });
 
     const toggles = {
+      noiseType:       params.noiseType,
       erosion:         params.erosionEnabled,
       erosionStrength: params.erosionStrength,
       trees:           params.treeEnabled,
       detailNoise:     params.detailNoiseEnabled,
     };
+
+    this.pane.addBinding(toggles, 'noiseType', { label: 'Noise type', options: NOISE_TYPE_OPTIONS })
+      .on('change', ({ value }) => { params.noiseType = Number(value); params.notify('elevation'); });
 
     const erosionFolder = this.pane.addFolder({ title: 'Erosion' });
     erosionFolder.addBinding(toggles, 'erosion', { label: 'Enabled' })

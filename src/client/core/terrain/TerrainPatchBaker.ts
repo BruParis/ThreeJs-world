@@ -402,6 +402,16 @@ export class TerrainPatchBaker {
     if (params.detailNoiseEnabled) this.bakeDetail(patch, params);
   }
 
+  /** Compiles the active noise of the collection, if any, into the elevation pass. */
+  private setCollectionNoise(params: TerrainParams): void {
+    const type = params.noiseType in params.collectionNoiseParams ? params.noiseType : undefined;
+    const defines = this.elevationMaterial.defines;
+    if (defines.COLLECTION_NOISE === type) return;
+    if (type === undefined) delete defines.COLLECTION_NOISE;
+    else defines.COLLECTION_NOISE = type;
+    this.elevationMaterial.needsUpdate = true;
+  }
+
   /**
    * Elevation pass, followed by the tree density pass that depends on it.
    * With `rect`, only those texels are re-baked; the rest is kept.
@@ -412,6 +422,7 @@ export class TerrainPatchBaker {
     this.setCommonUniforms(u, patch, n, params);
     u.uBakeBorder.value = 1;
 
+    this.setCollectionNoise(params);
     u.uPermTex.value          = this.getPermTexture(params.noiseParams.seed);
     u.uNoiseType.value        = params.noiseType;
     u.uNoiseScale.value       = params.noiseParams.scale;
@@ -426,11 +437,11 @@ export class TerrainPatchBaker {
     u.uGaussSigma.value     = params.gaussianParams.sigma * params.patchSize * 0.5;
     u.uGaussAmplitude.value = params.gaussianParams.amplitude;
 
-    u.uFractalFreq.value       = params.fractalNoiseParams.freq;
-    u.uFractalOctaves.value    = params.fractalNoiseParams.octaves;
-    u.uFractalLacunarity.value = params.fractalNoiseParams.lacunarity;
-    u.uFractalGain.value       = params.fractalNoiseParams.gain;
-    u.uFractalAmp.value        = params.fractalNoiseParams.amp;
+    u.uFractalFreq.value       = params.octaveNoiseParams.freq;
+    u.uFractalOctaves.value    = params.octaveNoiseParams.octaves;
+    u.uFractalLacunarity.value = params.octaveNoiseParams.lacunarity;
+    u.uFractalGain.value       = params.octaveNoiseParams.gain;
+    u.uFractalAmp.value        = params.octaveNoiseParams.amp;
 
     u.uErosionEnabled.value        = params.erosionEnabled ? 1 : 0;
     u.uErosionOctaves.value        = params.erosionOctaves;

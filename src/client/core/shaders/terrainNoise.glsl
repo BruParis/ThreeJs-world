@@ -20,7 +20,7 @@
 //     optional erosion).  outNoiseElev is the noise elevation alone, [0, 1].
 //     baseLevel is the elevation of the noise mean (the erosion pivots around
 //     it); baseSlope its surface gradient, so the erosion follows a varying level.
-//     ampScale multiplies the fractal noise amp (fractal noise type only).
+//     ampScale multiplies the noise amp (octave noise types only).
 //
 // Note: TerrainSample is NOT used as a function parameter type — many WebGL2
 // drivers reject struct types in parameter positions.
@@ -29,6 +29,7 @@
 //   terrainTangentBasis            — from terrainSample.glsl
 //   snoise, perlinNoise            — from simplex.glsl, perlin.glsl
 //   FractalNoise3, terrainBandWeight — from fractalNoise3.glsl
+//   collectionNoise3               — from noiseCollection3.glsl
 //   applyTerrain                   — from terrain.glsl
 //   paintLayer0/1/2, paintLayer0Grad — from paintMaps.glsl
 //
@@ -54,6 +55,21 @@
 #define EROSION_TUNED_AMP 0.125
 
 // ── Noise type routing ────────────────────────────────────────────────────────
+
+// The octave noise types share the uFractal* parameters and the amp: the
+// fractal noise (4) and the noise collection (noiseCollection3.glsl), whose
+// active type is the define COLLECTION_NOISE.
+#ifdef COLLECTION_NOISE
+bool octaveNoiseType() { return true; }
+
+// Collection noise times amp, with its gradient (amp treated as a constant).
+vec4 _collectionNoise(vec3 P, vec3 up) {
+  vec4 l0 = paintLayer0(P);
+  return l0.w * collectionNoise3(COLLECTION_NOISE, P, up, uFractalFreq, uFractalOctaves, uFractalLacunarity, l0.z, uBandTexel);
+}
+#else
+bool octaveNoiseType() { return uNoiseType == 4; }
+#endif
 
 // Band-limited FBM over simplex (type 0) or Perlin (type 1) noise.  Output in [-1, 1].
 float _noiseFbm(vec3 P) {
@@ -87,12 +103,16 @@ float _gaussian3D(vec3 P) {
 
 // Returns raw noise in [-1, 1] for the active noise type.
 float baseNoise(vec3 P) {
+#ifdef COLLECTION_NOISE
+  return _collectionNoise(P, normalize(P)).x;
+#else
   if (uNoiseType == 3) return _gaussian3D(P) * 2.0 - 1.0;
   if (uNoiseType == 4) {
     vec4 l0 = paintLayer0(P);
     return l0.w * FractalNoise3(P, uFractalFreq, uFractalOctaves, uFractalLacunarity, l0.z, uBandTexel).x;
   }
   return _noiseFbm(P);
+#endif
 }
 
 // Raw noise and its surface gradient.  The gradient is only computed when
@@ -112,12 +132,23 @@ void baseNoiseAndSlope(vec3 P, vec3 up, bool needSlope, out float rawN, out vec3
     return;
   }
 
+#ifdef COLLECTION_NOISE
+  float GE = 0.05 / uFractalFreq;
+  if (collectionHasGradient(COLLECTION_NOISE)) {
+    vec4 n = _collectionNoise(P, up);
+    rawN  = n.x;
+    slope = n.yzw - up * dot(n.yzw, up);
+    return;
+  }
+#else
+  float GE = 0.5 / max(uNoiseScale, 0.5);
+#endif
+
   rawN = baseNoise(P);
   if (!needSlope) return;
 
   vec3 t1, t2;
   terrainTangentBasis(up, t1, t2);
-  float GE = 0.5 / max(uNoiseScale, 0.5);
   // One loop (not unrollable, see uLoopGuard) so baseNoise is compiled once.
   float d1 = 0.0, d2 = 0.0;
   for (int k = 0; k < 4 + uLoopGuard; k++) {
@@ -143,9 +174,9 @@ void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope, float am
   bool erode = uErosionEnabled == 1;
   baseNoiseAndSlope(P, up, erode, rawN, rawSlope);
 
-  // Amp scale (fractal noise only, where amp applies).  Like amp, treated as a
+  // Amp scale (octave noises only, where amp applies).  Like amp, treated as a
   // constant for the slope: the erosion removes it (heightScale below).
-  if (uNoiseType != 4) ampScale = 1.0;
+  if (!octaveNoiseType()) ampScale = 1.0;
   rawN     *= ampScale;
   rawSlope *= ampScale;
 
@@ -174,13 +205,13 @@ void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope, float am
   // Slope of the base level (rawN units), where the noise is not painted over.
   rawSlope += 2.0 * (1.0 - c) * baseSlope;
 
-  // Erosion calibration (see applyTerrain).  Fractal noise is rawN = amp * fractal:
+  // Erosion calibration (see applyTerrain).  An octave noise is rawN = amp * noise:
   // its peaks are at about 0.6 * amp (as in the shadertoy), and the erosion runs
   // at amp = EROSION_TUNED_AMP, so amp is a pure vertical scale of the result.
   // The other noise types are already in [-1, 1].
   float amp         = max(l0.w * ampScale, 1e-6);
-  float fadeRange   = uNoiseType == 4 ? 0.6 * amp : 1.0;
-  float heightScale = uNoiseType == 4 ? EROSION_TUNED_AMP / amp : 1.0;
+  float fadeRange   = octaveNoiseType() ? 0.6 * amp : 1.0;
+  float heightScale = octaveNoiseType() ? EROSION_TUNED_AMP / amp : 1.0;
 
   // No gullies below a minimum real (unexaggerated) slope of the terrain.
   float realSlope = length(rawSlope) * uRealSlopeScale;

@@ -12,10 +12,9 @@
 
 import { FolderApi } from 'tweakpane';
 import {
-  NOISE_TYPE_SIMPLEX,
-  NOISE_TYPE_PERLIN,
   NOISE_TYPE_GAUSSIAN,
-  NOISE_TYPE_FRACTAL,
+  NOISE_TYPE_OPTIONS,
+  type FractalNoiseParams,
 } from '../../../../shared/terrain/TerrainParams';
 import {
   WORLD_RADIUS_KM,
@@ -85,7 +84,7 @@ export function addScaleSection(folder: FolderApi, ctx: GUIContext): void {
 
   /** Wavelength, in terrain units, of the coarsest octave of the active base noise. */
   const baseWavelengthUnits = (): number => {
-    if (P.noiseType === NOISE_TYPE_FRACTAL)  return 1 / P.fractalNoiseParams.freq;
+    if (P.isOctaveNoise)                     return 1 / P.octaveNoiseParams.freq;
     if (P.noiseType === NOISE_TYPE_GAUSSIAN) return P.gaussianParams.sigma * P.patchSize;
     return 1 / P.noiseParams.scale;
   };
@@ -111,16 +110,18 @@ export function addScaleSection(folder: FolderApi, ctx: GUIContext): void {
 export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
   const { P, upd, paint } = ctx;
 
-  const isFractal  = () => P.noiseType === NOISE_TYPE_FRACTAL;
+  const isOctave   = () => P.isOctaveNoise;
   const isGaussian = () => P.noiseType === NOISE_TYPE_GAUSSIAN;
-  const isStdNoise = () => !isFractal() && !isGaussian();
+  const isStdNoise = () => !isOctave() && !isGaussian();
 
   const elevParams = { type: P.noiseType, elevationOffset: P.elevationOffset };
   folder.addBinding(elevParams, 'type', {
     label: 'Noise type',
-    options: { Simplex: NOISE_TYPE_SIMPLEX, Perlin: NOISE_TYPE_PERLIN, Gaussian: NOISE_TYPE_GAUSSIAN, FractalNoise: NOISE_TYPE_FRACTAL },
+    options: NOISE_TYPE_OPTIONS,
   }).on('change', ({ value }) => {
     P.noiseType = Number(value);
+    Object.assign(octaveParams, P.octaveNoiseParams);
+    for (const b of octave) b.refresh();
     updateVisibility();
     upd.elevation();
   });
@@ -129,9 +130,17 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
     // the offset also needs an elevation re-bake (debounced).
     .on('change', ({ value }) => { P.elevationOffset = value; P.notify('trees'); upd.elevation(); });
 
-  // Bindings shown for one noise type only.
+  // Sliders of the active octave noise: a copy of its parameters, reloaded when
+  // the noise type changes.
+  const octaveParams: FractalNoiseParams = { ...P.octaveNoiseParams };
+  const setOctaveParam = (key: keyof FractalNoiseParams) => ({ value }: { value: number }) => {
+    P.octaveNoiseParams[key] = value;
+    upd.elevation();
+  };
+
+  // Bindings shown for some noise types only.
   const std: { hidden: boolean }[]     = [];
-  const fractal: { hidden: boolean }[] = [];
+  const octave: { hidden: boolean; refresh(): void }[] = [];
   const gauss: { hidden: boolean }[]   = [];
   const paintable = (b: { element: HTMLElement }, id: PaintLayerId) => attachPaintIcon(b.element, id, paint);
 
@@ -142,10 +151,10 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
     pattern.addBinding(P.noiseParams, 'octaves',    { label: 'Octaves',    min: 1,   max: 8,    step: 1   }).on('change', upd.elevation),
     pattern.addBinding(P.noiseParams, 'lacunarity', { label: 'Lacunarity', min: 1.0, max: 4.0,  step: 0.1 }).on('change', upd.elevation),
   );
-  fractal.push(
-    pattern.addBinding(P.fractalNoiseParams, 'freq',       { label: 'Frequency',  min: 0.1, max: 10.0, step: 0.1 }).on('change', upd.elevation),
-    pattern.addBinding(P.fractalNoiseParams, 'octaves',    { label: 'Octaves',    min: 1,   max: 8,    step: 1   }).on('change', upd.elevation),
-    pattern.addBinding(P.fractalNoiseParams, 'lacunarity', { label: 'Lacunarity', min: 1.0, max: 4.0,  step: 0.1 }).on('change', upd.elevation),
+  octave.push(
+    pattern.addBinding(octaveParams, 'freq',       { label: 'Frequency',  min: 0.1, max: 10.0, step: 0.1 }).on('change', setOctaveParam('freq')),
+    pattern.addBinding(octaveParams, 'octaves',    { label: 'Octaves',    min: 1,   max: 8,    step: 1   }).on('change', setOctaveParam('octaves')),
+    pattern.addBinding(octaveParams, 'lacunarity', { label: 'Lacunarity', min: 1.0, max: 4.0,  step: 0.1 }).on('change', setOctaveParam('lacunarity')),
   );
   const gaussParams = { sigma: P.gaussianParams.sigma, amplitude: P.gaussianParams.amplitude };
   gauss.push(
@@ -165,13 +174,13 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
   paintable(persistence, 'noisePersistence');
   std.push(persistence);
 
-  const gain = paintFolder.addBinding(P.fractalNoiseParams, 'gain', { label: 'Gain', min: 0.01, max: 1.0, step: 0.01 })
-    .on('change', upd.elevation);
-  const amp = paintFolder.addBinding(P.fractalNoiseParams, 'amp', { label: 'Amp', min: 0.001, max: 0.6, step: 0.01 })
-    .on('change', upd.elevation);
+  const gain = paintFolder.addBinding(octaveParams, 'gain', { label: 'Gain', min: 0.01, max: 1.0, step: 0.01 })
+    .on('change', setOctaveParam('gain'));
+  const amp = paintFolder.addBinding(octaveParams, 'amp', { label: 'Amp', min: 0.001, max: 0.6, step: 0.01 })
+    .on('change', setOctaveParam('amp'));
   paintable(gain, 'fractalGain');
   paintable(amp, 'fractalAmp');
-  fractal.push(gain, amp);
+  octave.push(gain, amp);
 
   const gaussAmp = paintFolder.addBinding(gaussParams, 'amplitude', { label: 'Amplitude', min: 0.0, max: 1.0, step: 0.01 })
     .on('change', ({ value }) => { P.gaussianParams.amplitude = value; upd.elevation(); });
@@ -180,7 +189,7 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
 
   const updateVisibility = () => {
     for (const b of std)     b.hidden = !isStdNoise();
-    for (const b of fractal) b.hidden = !isFractal();
+    for (const b of octave)  b.hidden = !isOctave();
     for (const b of gauss)   b.hidden = !isGaussian();
   };
   updateVisibility();

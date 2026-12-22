@@ -86,7 +86,7 @@ const BIOME_RAMP_VIEWS: Record<number, (p: TerrainParams) => BiomeRampView> = {
   // Effective noise amp (Amp × amp scale): ocean 0, contour every 0.05.
   [TERRAIN_DEBUG_BASE_AMPLITUDE]: (p) => ({
     channel:     1,
-    values:      Object.fromEntries(biomeArray(p.biomeAmpScale, 0).map((s, id) => [id, p.fractalNoiseParams.amp * s])),
+    values:      Object.fromEntries(biomeArray(p.biomeAmpScale, 0).map((s, id) => [id, p.octaveNoiseParams.amp * s])),
     contourStep: 0.05,
   }),
 };

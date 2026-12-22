@@ -34,7 +34,8 @@
 // (location 0: R = blended base level, G = blended amp scale, B = distance to
 // the nearest boundary, radians).
 //
-// Defines (TerrainPatchBaker): BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN, BIOME_GRID_PASS.
+// Defines (TerrainPatchBaker): BIOME_EDGES_PER_ROW, BIOME_MAX, BIOME_OCEAN, BIOME_GRID_PASS,
+// COLLECTION_NOISE (the noise type, when it belongs to noiseCollection3.glsl).
 
 #include "terrainSample.glsl"
 #include "patchBake.glsl"
@@ -84,6 +85,9 @@ layout(location = 2) out vec4 fragBase;
 #include "../noise/simplex.glsl"
 #include "../noise/perlin.glsl"
 #include "../noise/fractalNoise3.glsl"
+#ifdef COLLECTION_NOISE
+#include "../noise/noiseCollection3.glsl"
+#endif
 #include "../noise/noiseLadder.glsl"
 #include "erosion3.glsl"
 #include "terrain.glsl"
