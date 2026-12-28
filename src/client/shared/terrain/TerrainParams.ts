@@ -102,6 +102,7 @@ export const NOISE_TYPE_CURL     = 10;
 export const NOISE_TYPE_STONE    = 11;
 /** Each biome with its own noise (TerrainParams.biomeNoiseType). */
 export const NOISE_TYPE_BIOME    = 12;
+export const NOISE_TYPE_RIFT     = 13;
 
 /** Noise types of the Terrain panel, by name. */
 export const NOISE_TYPE_OPTIONS = {
@@ -111,6 +112,7 @@ export const NOISE_TYPE_OPTIONS = {
   FractalNoise:    NOISE_TYPE_FRACTAL,
   Curl:            NOISE_TYPE_CURL,
   Stone:           NOISE_TYPE_STONE,
+  Rift:            NOISE_TYPE_RIFT,
   Gabor:           NOISE_TYPE_GABOR,
   Worley:          NOISE_TYPE_WORLEY,
   Biome:           NOISE_TYPE_BIOME,
@@ -126,6 +128,7 @@ export const BIOME_NOISE_OPTIONS = {
   Worley:       NOISE_TYPE_WORLEY,
   Curl:         NOISE_TYPE_CURL,
   Stone:        NOISE_TYPE_STONE,
+  Rift:         NOISE_TYPE_RIFT,
 } as const;
 
 /** Noise types of BIOME_NOISE_OPTIONS, by slot. */
@@ -215,8 +218,17 @@ export class TerrainParams {
     [NOISE_TYPE_WORLEY]:  { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
     [NOISE_TYPE_CURL]:    { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
     [NOISE_TYPE_STONE]:   { freq: 1.0, octaves: 6, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
+    [NOISE_TYPE_RIFT]:    { freq: 0.3, octaves: 3, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
   };
   noiseType: number = NOISE_TYPE_FRACTAL;
+  /** Rift noise: distance from the rift line to the plateau, km (varies between min and max). */
+  riftWidthMinKm = 20;
+  riftWidthMaxKm = 60;
+  /** Rift noise: exponent of the trench profile (1 = rounded valley, higher = flat floor and steep walls), min and max. */
+  riftSteepnessMin = 1.0;
+  riftSteepnessMax = 4.0;
+  /** Rift noise: share of the fractal noise (fractalNoiseParams) added to the rift profile. */
+  riftPlateauRelief = 0.85;
 
   /** Uniform shift applied to the elevation before the sea-level test. */
   elevationOffset = 0.0;
@@ -330,9 +342,9 @@ export class TerrainParams {
     [BIOME_OROGEN_MODERATE]:  NOISE_TYPE_GABOR,
     [BIOME_OROGEN_HIGH]:      NOISE_TYPE_GABOR,
     [BIOME_OROGEN_VERY_HIGH]: NOISE_TYPE_GABOR,
-    [BIOME_BASIN]:            NOISE_TYPE_STONE,
-    [BIOME_MAGMATIC]:         NOISE_TYPE_STONE,
-    [BIOME_IGNEOUS_PROVINCE]: NOISE_TYPE_STONE,
+    [BIOME_BASIN]:            NOISE_TYPE_RIFT,
+    [BIOME_MAGMATIC]:         NOISE_TYPE_RIFT,
+    [BIOME_IGNEOUS_PROVINCE]: NOISE_TYPE_RIFT,
   };
   /**
    * Land biomes: minimum elevation above sea level, km.  The terrain

@@ -79,6 +79,13 @@ export abstract class NoiseNode extends LGraphNode {
   /** GLSL values of the outputs, in slot order. */
   abstract compile(ctx: NodeCompileContext): GlslValue[];
 
+  /** The node's name followed by its type, or the type alone when the name is the type. */
+  getTitle(): string {
+    const typeTitle = (this.constructor as typeof LGraphNode).title ?? this.type;
+    if (!this.title || this.title === typeTitle) return typeTitle;
+    return `${this.title} (${typeTitle})`;
+  }
+
   widgetValue(name: string): number {
     const widget = this.widgets?.find((w) => w.name === name);
     return Number(widget?.value ?? 0);

@@ -253,6 +253,10 @@ export class TerrainPatchBaker {
       uBiomeNoiseLacunarity:  { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(2) },
       uBiomeNoiseGain:        { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(0.5) },
       uBiomeNoiseAmp:         { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(1) },
+      uRiftWidth:             { value: new THREE.Vector2(0.1, 0.1) },
+      uRiftSteepness:         { value: new THREE.Vector2(1, 1) },
+      uRiftRelief:            { value: 0 },
+      uRiftReliefNoise:       { value: new THREE.Vector4(3, 3, 2, 0.1) },
       uBiomeLandFloor:        { value: 0 },
       uBiomeSeaRaw:           { value: 0 },
       uPaintEnabled:          { value: 0 },
@@ -461,6 +465,11 @@ export class TerrainPatchBaker {
     u.uBiomeNoiseLacunarity.value = slotParams.map((p) => p.lacunarity);
     u.uBiomeNoiseGain.value       = slotParams.map((p) => p.gain);
     u.uBiomeNoiseAmp.value        = slotParams.map((p) => p.amp);
+    const relief = params.fractalNoiseParams;
+    (u.uRiftWidth.value as THREE.Vector2).set(params.riftWidthMinKm, params.riftWidthMaxKm).divideScalar(params.kmPerUnit);
+    (u.uRiftSteepness.value as THREE.Vector2).set(params.riftSteepnessMin, params.riftSteepnessMax);
+    u.uRiftRelief.value = params.riftPlateauRelief;
+    (u.uRiftReliefNoise.value as THREE.Vector4).set(relief.freq, relief.octaves, relief.lacunarity, relief.gain);
 
     u.uErosionEnabled.value        = params.erosionEnabled ? 1 : 0;
     u.uErosionOctaves.value        = params.erosionOctaves;

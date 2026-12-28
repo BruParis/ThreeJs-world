@@ -11,6 +11,11 @@
  *   stone        fbm(p + 0.4 · slope of fbm)
  *   gabor        the Gabor noise block
  *   worley       the Worley noise block
+ *
+ *   rift         |f| is low along the zero lines of a fractal noise f;
+ *                |f|(q + Shift · f · slope of f) narrows these lines into
+ *                trenches (f · slope of f is half the slope of f²), and a
+ *                smoothstep flattens the ground between them
  */
 
 import { LGraph, LGraphGroup, LiteGraph } from '@comfyorg/litegraph';
@@ -18,7 +23,7 @@ import { NODE_TYPES, NoiseNode } from './NoiseNodes';
 
 export type ExampleGraph =
   | 'basic' | 'domainWarp' | 'erosion'
-  | 'curl' | 'stone' | 'gabor' | 'worley';
+  | 'curl' | 'stone' | 'gabor' | 'worley' | 'rift';
 
 function addNode(
   graph: LGraph, type: string, x: number, y: number, widgets: Record<string, number> = {}, title?: string,
@@ -357,7 +362,7 @@ function addSlopeNoise(graph: LGraph, octaves: number, gain: number) {
   q.connect(0, fractal, 0);
   fractal.connect(1, slope, 0);
   frequency.connect(0, slope, 1);
-  return { q, slope };
+  return { q, fractal, slope };
 }
 
 function buildCurl(graph: LGraph): void {
@@ -401,6 +406,28 @@ function buildWorley(graph: LGraph): void {
   range.connect(0, output, 0);
 }
 
+function buildRift(graph: LGraph): void {
+  const { q, fractal, slope } = addSlopeNoise(graph, 2, 0.3);
+  const f2Slope  = addNode(graph, NODE_TYPES.multiply, 1180, 60, {}, 'f · slope');
+  const shift    = addNode(graph, NODE_TYPES.scaleOffset, 1380, 60, { Scale: 1.5 }, 'Shift');
+  const warped   = addNode(graph, NODE_TYPES.add, 1660, 60, {}, 'q + shift');
+  const fractal2 = addNode(graph, NODE_TYPES.fractal, 1860, 60, { Frequency: 1, Octaves: 2, Gain: 0.3 });
+  const rift     = addNode(graph, NODE_TYPES.abs, 2140, 60, {}, '|f|');
+  const plateau  = addNode(graph, NODE_TYPES.smoothstep, 2340, 60, { 'Edge 0': 0, 'Edge 1': 0.1 }, 'Plateau');
+  const range    = addNode(graph, NODE_TYPES.scaleOffset, 2620, 60, { Scale: 2, Offset: -1 }, '[0, 1] → [-1, 1]');
+  const output   = addNode(graph, NODE_TYPES.output, 2900, 60);
+  fractal.connect(0, f2Slope, 0);
+  slope.connect(0, f2Slope, 1);
+  f2Slope.connect(0, shift, 0);
+  q.connect(0, warped, 0);
+  shift.connect(0, warped, 1);
+  warped.connect(0, fractal2, 0);
+  fractal2.connect(0, rift, 0);
+  rift.connect(0, plateau, 0);
+  plateau.connect(0, range, 0);
+  range.connect(0, output, 0);
+}
+
 const BUILDERS: Record<ExampleGraph, (graph: LGraph) => void> = {
   basic:      buildBasic,
   domainWarp: buildDomainWarp,
@@ -409,6 +436,7 @@ const BUILDERS: Record<ExampleGraph, (graph: LGraph) => void> = {
   stone:      buildStone,
   gabor:      buildGabor,
   worley:     buildWorley,
+  rift:       buildRift,
 };
 
 /** Replaces the content of `graph` with an example. */
