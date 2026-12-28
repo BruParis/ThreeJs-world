@@ -28,7 +28,6 @@ import {
   BIOME_PLATFORM,
   BIOME_SHIELD,
   BIOME_STANDARD,
-  pushBoundaryEdge,
   type BiomeBoundaryEdge,
   type BiomeBoundarySet,
 } from '@core/terrain/BiomeBoundaries';
@@ -36,7 +35,6 @@ import { BIOME_EDGE_NOISE_KM_RANGE, BIOME_TRANSITION_KM_RANGE } from '../../../s
 import { WORLD_RADIUS_KM } from '../../../shared/world/World';
 import { TileQuadTree } from '../tectonics/TileQuadTree';
 import { GeologicalIntensity, GeologicalType, Tile, TectonicSystem } from '../tectonics/data/Plate';
-import type { Halfedge } from '@core/halfedge/Halfedge';
 
 /** Upper bound on the neighbour rings added around a patch. */
 const MAX_RINGS = 6;
@@ -100,15 +98,47 @@ export function collectQuadrantTiles(tree: TileQuadTree, spec: QuadrantSpec): Ti
   return tiles;
 }
 
+/**
+ * One side of a tile edge: the neighbour across it and the edge as an arc.
+ * `centroidLeft`: the tile's centroid lies on the left of the arc a → b.
+ */
+interface TileSide {
+  neighbour: number;
+  a: THREE.Vector3;
+  b: THREE.Vector3;
+  centroidLeft: boolean;
+}
+
 export class TileBiomeBoundaries {
   /** Typical angular diameter of a tile, radians. */
   private readonly tileDiameter: number;
+
+  /** Tiles by index, and the index of each tile. */
+  private readonly tiles: Tile[] = [];
+  private readonly tileIndex = new Map<Tile, number>();
+
+  /** Sides of each tile in loop order, filled on first use (neighbour -1 when there is no tile across). */
+  private readonly sides: (TileSide[] | undefined)[];
+
+  /** Per tile: the forQuadrant call that last reached it, and its rank in that call. */
+  private readonly visitedBy: Int32Array;
+  private readonly rank: Int32Array;
+  private call = 0;
 
   constructor(
     private readonly tree: TileQuadTree,
     private readonly system: TectonicSystem,
   ) {
     this.tileDiameter = estimateTileDiameter(system);
+    for (const plate of system.plates) {
+      for (const tile of plate.tiles) {
+        this.tileIndex.set(tile, this.tiles.length);
+        this.tiles.push(tile);
+      }
+    }
+    this.sides = new Array(this.tiles.length);
+    this.visitedBy = new Int32Array(this.tiles.length);
+    this.rank = new Int32Array(this.tiles.length);
   }
 
   forQuadrant(spec: QuadrantSpec): BiomeBoundarySet {
@@ -120,39 +150,71 @@ export class TileBiomeBoundaries {
     const reach = (0.5 * BIOME_TRANSITION_KM_RANGE.max + BIOME_EDGE_NOISE_KM_RANGE.max) / WORLD_RADIUS_KM;
     const rings = Math.min(MAX_RINGS, 1 + Math.ceil(reach / Math.max(this.tileDiameter, 1e-6)));
 
-    const map = this.system.edge2TileMap;
-    const set = new Set<Tile>(tiles);
-    let frontier = tiles;
+    const call = ++this.call;
+    const reached: number[] = [];
+    for (const tile of tiles) this.visit(this.tileIndex.get(tile)!, call, reached);
+
+    let start = 0;
     for (let r = 0; r < rings; r++) {
-      const next: Tile[] = [];
-      for (const tile of frontier) {
-        for (const he of tile.loop()) {
-          const other = map.get(he.twin);
-          if (other && !set.has(other)) {
-            set.add(other);
-            next.push(other);
-          }
+      const end = reached.length;
+      for (let k = start; k < end; k++) {
+        for (const side of this.tileSides(reached[k])) {
+          if (side.neighbour >= 0) this.visit(side.neighbour, call, reached);
         }
       }
-      frontier = next;
+      start = end;
     }
 
     // ── Edges between tiles of different biomes ──────────────────────────────
+    // An edge between two reached tiles is added from the one reached first.
     const edges: BiomeBoundaryEdge[] = [];
-    const done = new Set<Halfedge>();
-    for (const tile of set) {
-      const biome = tileBiome(tile);
-      for (const he of tile.loop()) {
-        const other = map.get(he.twin);
-        if (!other || done.has(he.twin)) continue;
-        const otherBiome = tileBiome(other);
+    for (const t of reached) {
+      const biome = tileBiome(this.tiles[t]);
+      for (const side of this.tileSides(t)) {
+        const n = side.neighbour;
+        if (n < 0) continue;
+        if (this.visitedBy[n] === call && this.rank[n] < this.rank[t]) continue;
+        const otherBiome = tileBiome(this.tiles[n]);
         if (otherBiome === biome) continue;
-        done.add(he);
-        pushBoundaryEdge(edges, he.vertex.position, he.twin.vertex.position, tile.centroid, biome, otherBiome);
+        edges.push({
+          a: side.a,
+          b: side.b,
+          left:  side.centroidLeft ? biome : otherBiome,
+          right: side.centroidLeft ? otherBiome : biome,
+        });
       }
     }
 
     return { defaultBiome: tileBiome(tiles[0]), edges };
+  }
+
+  /** Adds tile `t` to `reached` unless this call already reached it. */
+  private visit(t: number, call: number, reached: number[]): void {
+    if (this.visitedBy[t] === call) return;
+    this.visitedBy[t] = call;
+    this.rank[t] = reached.length;
+    reached.push(t);
+  }
+
+  private tileSides(t: number): TileSide[] {
+    const cached = this.sides[t];
+    if (cached) return cached;
+    const tile = this.tiles[t];
+    const map = this.system.edge2TileMap;
+    const sides: TileSide[] = [];
+    for (const he of tile.loop()) {
+      const other = map.get(he.twin);
+      const a = he.vertex.position;
+      const b = he.twin.vertex.position;
+      sides.push({
+        neighbour: other ? this.tileIndex.get(other) ?? -1 : -1,
+        a: a.clone().normalize(),
+        b: b.clone().normalize(),
+        centroidLeft: new THREE.Vector3().crossVectors(a, b).dot(tile.centroid) > 0,
+      });
+    }
+    this.sides[t] = sides;
+    return sides;
   }
 }
 
