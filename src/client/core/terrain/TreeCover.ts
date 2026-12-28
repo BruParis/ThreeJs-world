@@ -281,6 +281,8 @@ export class TreeCover {
     const mesh = new THREE.Mesh(this.geometry, material);
     // Vertices are placed on the GPU, so the geometry has no useful bounds.
     mesh.frustumCulled = false;
+    // Drawn after the terrain patches, so the covers of all patches are drawn in sequence.
+    mesh.renderOrder = 1;
     return { mesh, material, uniforms, tilesPerSide: 1, inner: 0, outer: 0 };
   }
 
