@@ -170,9 +170,18 @@ export class TerrainPatchOperation implements IPatchOperation {
       params,
     );
     mesh.add(cover.object);
+    // The tree cover reads the patch matrices before the patch is first rendered.
+    mesh.updateMatrixWorld(true);
 
     this.live.set(spec.key, { spec, baked, material, mesh, cover, cpuElevation: null });
     return mesh;
+  }
+
+  /** Chooses the tree cover tiles of the patches on screen. */
+  update(camera: THREE.Camera): void {
+    for (const patch of this.live.values()) {
+      if (patch.mesh.parent) patch.cover.update(camera);
+    }
   }
 
   disposePatch(key: string, object: THREE.Object3D): void {

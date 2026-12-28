@@ -52,4 +52,10 @@ export interface IPatchOperation {
    * @param object - the Object3D previously returned by createPatch
    */
   disposePatch(key: string, object: THREE.Object3D): void;
+
+  /**
+   * Per-frame work on the patches on screen, once the patches of the frame
+   * are created.  Nothing when omitted.
+   */
+  update?(camera: THREE.Camera): void;
 }

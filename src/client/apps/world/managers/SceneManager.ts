@@ -17,6 +17,8 @@ export class SceneManager {
   private axesHelper: THREE.AxesHelper;
   // When non-null the scene is rendered from this camera instead of the orbit camera
   private flyCamera: THREE.PerspectiveCamera | null = null;
+  // Whether the scene holds labels for the label renderer
+  private labelsShown = false;
 
   constructor() {
     // Initialize scene
@@ -122,7 +124,12 @@ export class SceneManager {
       this.controls.update();
     }
     this.renderer.render(this.scene, activeCamera);
-    this.labelRenderer.render(this.scene, activeCamera);
+    if (this.labelsShown) this.labelRenderer.render(this.scene, activeCamera);
+  }
+
+  /** Tells whether the scene holds labels (CSS2DObject) to render. */
+  public setLabelsShown(shown: boolean): void {
+    this.labelsShown = shown;
   }
 
   // Getters for all state

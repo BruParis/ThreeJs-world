@@ -101,6 +101,7 @@ export class TerrainApplication implements TabApplication {
       renderCam = this.orbitCamera!;
     }
 
+    this.terrain.updateCover(renderCam);
     this.renderer.render(this.scene, renderCam);
   }
 

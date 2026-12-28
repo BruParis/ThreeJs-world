@@ -221,6 +221,11 @@ export class TerrainMesh {
     for (const m of this._materials) m.setRoughness(v);
   }
 
+  /** Chooses the tree cover tiles for `camera`; call once per frame, before rendering. */
+  updateCover(camera: THREE.Camera): void {
+    this.cover?.update(camera);
+  }
+
   /**
    * Height of the displayed terrain above the sea-level plane (y = 0) at the
    * given scene XZ, in scene units.  Uses the CPU elevation copy.

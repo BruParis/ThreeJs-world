@@ -12,9 +12,11 @@
  * about as dense on screen; each ring is one draw call per patch and keeps
  * only its own distance range.
  *
- * Before each draw, the CPU takes the tiles of the patch that lie within the
- * ring's outer distance and in front of the camera, and passes them as a few
- * uniforms.  The vertex shader (treeCover.vert.glsl) places each vertex on the
+ * Each frame, update() takes for each ring the tiles of the patch that lie
+ * within the ring's outer distance and in front of the camera, and passes them
+ * as a few uniforms; rings without tiles are hidden.  update() hides every
+ * ring at once when the camera is beyond the outer distance of the last ring
+ * from the whole patch.  The vertex shader (treeCover.vert.glsl) places each vertex on the
  * displaced terrain and raises it by the canopy: the crowns are a function of
  * the 3D planet position (`treeCrownKm` cells, `treeCrownHeightKm` high,
  * present where the baked tree density allows).
@@ -107,7 +109,7 @@ export function tangentPatchCover(sizeLocal: number): TreeCoverPlacement {
 
 /**
  * Grid points (x = s, z = t in [0, 1]) of one tile, shared by every cover.
- * Each ring of each cover sets the instance count right before its own draw.
+ * Each ring of each cover sets its instance count right before its own draw.
  */
 let tileGeometry: THREE.InstancedBufferGeometry | null = null;
 
@@ -147,6 +149,8 @@ interface CoverRing {
   /** Distance range of the ring, mesh-local. */
   inner:        number;
   outer:        number;
+  /** Tiles drawn, from the last update(). */
+  instances:    number;
 }
 
 export class TreeCover {
@@ -156,8 +160,14 @@ export class TreeCover {
   private readonly geometry = sharedTileGeometry();
   private readonly shared: Record<string, THREE.IUniform>;
   private readonly rings: CoverRing[] = [];
+  /** Distance from the mesh-local origin to the farthest corner of the patch. */
+  private readonly cornerRadius: number;
+  /** Distance from the mesh-local origin beyond which no ring has tiles. */
+  private reach = 0;
   private reliefLocal = 0;
   private enabled = false;
+  private readonly camera = new THREE.Vector3();
+  private readonly ahead  = new THREE.Vector3();
 
   /**
    * `placement`: the patch frame (sphereRectCover, tangentPatchCover).
@@ -195,22 +205,36 @@ export class TreeCover {
       uCoverFade:      { value: new THREE.Vector2() },
     };
 
-    const camera = new THREE.Vector3();
-    const ahead  = new THREE.Vector3();
+    const { origin, axisS, axisT } = placement;
+    const far = origin.clone().add(axisS).add(axisT);
+    this.cornerRadius = Math.max(
+      origin.length(), far.length(),
+      origin.clone().add(axisS).length(), origin.clone().add(axisT).length(),
+    );
+
     for (let k = 0; k < MAX_RINGS; k++) {
       const ring = this.createRing();
-      ring.mesh.onBeforeRender = (_renderer, _scene, cam) => {
-        // Camera position and view direction, mesh-local.
-        camera.setFromMatrixPosition(cam.matrixWorld);
-        cam.getWorldDirection(ahead).add(camera);
-        this.object.worldToLocal(camera);
-        this.object.worldToLocal(ahead).sub(camera);
-        this.setTiles(ring, camera, ahead);
-      };
+      ring.mesh.onBeforeRender = () => { this.geometry.instanceCount = ring.instances; };
       this.rings.push(ring);
       this.object.add(ring.mesh);
     }
     this.sync(params);
+  }
+
+  /** Chooses the tiles of each ring for `camera`; call once per frame, before rendering. */
+  update(camera: THREE.Camera): void {
+    // Camera position and view direction, mesh-local.
+    camera.updateMatrixWorld();
+    const cam = this.camera.setFromMatrixPosition(camera.matrixWorld);
+    camera.getWorldDirection(this.ahead).add(cam);
+    this.object.worldToLocal(cam);
+    this.object.worldToLocal(this.ahead).sub(cam);
+
+    const inReach = this.enabled && cam.length() < this.reach;
+    for (const ring of this.rings) {
+      ring.instances = inReach ? this.setTiles(ring, cam, this.ahead) : 0;
+      ring.mesh.visible = ring.instances > 0;
+    }
   }
 
   /** Copies the cover parameters. */
@@ -223,6 +247,7 @@ export class TreeCover {
     (u.uCoverFade.value as THREE.Vector2).set((1 - FADE_BAND) * distance, distance);
     this.enabled     = params.treeEnabled;
     this.reliefLocal = (1 - params.seaLevel) * params.elevationAmplitudeApparentKm * this.kmToLocal;
+    this.reach       = this.cornerRadius + this.reliefLocal + u.uCrownHeight.value + distance;
 
     const { axisS, axisT } = this.placement;
     const patchKm = Math.max(axisS.length(), axisT.length()) / this.kmToLocal;
@@ -284,21 +309,22 @@ export class TreeCover {
     const mesh = new THREE.Mesh(this.geometry, material);
     // Vertices are placed on the GPU, so the geometry has no useful bounds.
     mesh.frustumCulled = false;
+    // Shown by update() when the ring has tiles.
+    mesh.visible = false;
     // Drawn after the terrain patches, so the covers of all patches are drawn in sequence.
     mesh.renderOrder = 1;
-    return { mesh, material, uniforms, tilesPerSide: 1, inner: 0, outer: 0 };
+    return { mesh, material, uniforms, tilesPerSide: 1, inner: 0, outer: 0, instances: 0 };
   }
 
   /**
-   * Instances the tiles of the patch that may hold points of the ring: within
-   * its outer distance of `camera` and in front of it (`ahead`: view
-   * direction), both mesh-local.  The tiles are the bounding rectangle, in
+   * Sets the tiles of the patch that may hold points of the ring and returns
+   * their number: the tiles within its outer distance of `camera` and in front
+   * of it (`ahead`: view direction), both mesh-local.  The tiles are the bounding rectangle, in
    * patch coordinates, of the outer circle around the camera's patch
    * coordinate, sampled in RING_SAMPLES directions and kept where in front.
    */
-  private setTiles(ring: CoverRing, camera: THREE.Vector3, ahead: THREE.Vector3): void {
-    this.geometry.instanceCount = 0;
-    if (!this.enabled || ring.outer <= ring.inner) return;
+  private setTiles(ring: CoverRing, camera: THREE.Vector3, ahead: THREE.Vector3): number {
+    if (ring.outer <= ring.inner) return 0;
 
     // Patch coordinate of the camera: least-squares solve on the parallelogram.
     const { origin, axisS, axisT } = this.placement;
@@ -333,10 +359,10 @@ export class TreeCover {
     const i1 = Math.min(n - 1, Math.floor(s1 * n) + 1);
     const j0 = Math.max(0, Math.floor(t0 * n) - 1);
     const j1 = Math.min(n - 1, Math.floor(t1 * n) + 1);
-    if (i0 > i1 || j0 > j1) return;
+    if (i0 > i1 || j0 > j1) return 0;
 
     (ring.uniforms.uTileStart.value as THREE.Vector2).set(i0, j0);
     ring.uniforms.uTileCountX.value = i1 - i0 + 1;
-    this.geometry.instanceCount = (i1 - i0 + 1) * (j1 - j0 + 1);
+    return (i1 - i0 + 1) * (j1 - j0 + 1);
   }
 }

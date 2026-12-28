@@ -160,6 +160,8 @@ export class LODTileRenderer {
       this.patchOperation.disposePatch(key, entry.object);
       this.cache.delete(key);
     }
+
+    this.patchOperation.update?.(camera);
   }
 
   dispose(): void { this.clearPatches(); }

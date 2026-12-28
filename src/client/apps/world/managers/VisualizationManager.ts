@@ -613,6 +613,7 @@ export class VisualizationManager {
     this.plateLabel.position.copy(platePos);
     // Add as child of dualMesh so it rotates with the scene
     this.dualMesh.add(this.plateLabel);
+    this.sceneManager.setLabelsShown(true);
   }
 
   /**
@@ -627,6 +628,7 @@ export class VisualizationManager {
       this.plateLabel.removeFromParent();
       this.plateLabel = null;
     }
+    this.sceneManager.setLabelsShown(false);
   }
 
   /**
