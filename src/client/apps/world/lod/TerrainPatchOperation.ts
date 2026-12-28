@@ -42,7 +42,7 @@ interface LivePatch {
 
 export class TerrainPatchOperation implements IPatchOperation {
   /** Baking a patch runs several GPU passes — spread the work over frames. */
-  readonly maxPatchesPerFrame = 6;
+  readonly maxPatchesPerFrame = 12;
 
   /**
    * Noise coordinates are 32-bit floats: past this level a texel is smaller
