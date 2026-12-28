@@ -44,7 +44,9 @@ export interface IPatchOperation {
 
   /**
    * Dispose of all GPU resources owned by the patch object.
-   * Called when the patch leaves the visible set.
+   * Called when the renderer drops the patch (evicted from its cache of
+   * hidden patches, or all patches discarded).  Until then a hidden patch keeps
+   * its resources and may be shown again.
    *
    * @param key    - the QuadrantSpec key (for bookkeeping if needed)
    * @param object - the Object3D previously returned by createPatch

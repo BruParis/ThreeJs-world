@@ -162,6 +162,7 @@ export class WorldApplication implements TabApplication {
   /** Reacts to edits of the shared terrain parameters (made in either tab). */
   private onTerrainParamsChanged(change: TerrainChange): void {
     if (!this.isTerrainActive()) return;
+    this.lodTileRenderer!.clearCache();
     const applied = this.terrainPatchOperation!.applyParamsChange(change);
     if (!applied) this.lodTileRenderer!.invalidate();
   }

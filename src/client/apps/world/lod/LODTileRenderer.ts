@@ -9,6 +9,10 @@
  * arrive over several frames.  A patch that left the visible set stays on
  * screen until every visible patch covering the same area has been created, so
  * the surface never shows holes while it refines or coarsens.
+ *
+ * Patches that leave the visible set are kept in a cache (most recently hidden
+ * last, up to CACHE_SIZE) and shown again without being recreated when their
+ * quadrant becomes visible again.  The least recently hidden are disposed.
  */
 
 import * as THREE from 'three';
@@ -27,11 +31,16 @@ const DEFAULT_MAX_DEPTH = 20;
 const MAX_FRUSTUM_MARGIN = 0.1;
 const MIN_FRUSTUM_MARGIN = 0.002;
 
+/** Hidden patches kept for reuse (a terrain patch holds about 0.4 MB of GPU memory). */
+const CACHE_SIZE = 500;
+
 export class LODTileRenderer {
   private readonly scene: THREE.Scene;
   private readonly viewFrustumLOD: ViewFrustumLOD;
   private patchOperation: IPatchOperation;
   private readonly patches = new Map<string, PatchEntry>();
+  /** Hidden patches, in the order they were hidden. */
+  private readonly cache = new Map<string, PatchEntry>();
 
   private targetScreenSpaceError = 128;
   private wireframe = false;
@@ -84,6 +93,12 @@ export class LODTileRenderer {
    */
   invalidate(): void { this.clearPatches(); }
 
+  /** Dispose the hidden patches kept for reuse. */
+  clearCache(): void {
+    for (const [key, entry] of this.cache) this.patchOperation.disposePatch(key, entry.object);
+    this.cache.clear();
+  }
+
   // ── Per-frame update ───────────────────────────────────────────────────────
 
   update(
@@ -111,6 +126,13 @@ export class LODTileRenderer {
     let created = 0;
     for (const [key, spec] of result.quadrants) {
       if (this.patches.has(key)) continue;
+      const cached = this.cache.get(key);
+      if (cached) {
+        this.cache.delete(key);
+        this.scene.add(cached.object);
+        this.patches.set(key, cached);
+        continue;
+      }
       if (created >= budget) {
         pending.push(spec);
         continue;
@@ -129,8 +151,14 @@ export class LODTileRenderer {
       if (result.quadrants.has(key)) continue;
       if (pending.some(spec => overlaps(spec, entry.spec))) continue;
       this.scene.remove(entry.object);
-      this.patchOperation.disposePatch(key, entry.object);
       this.patches.delete(key);
+      this.cache.set(key, entry);
+    }
+
+    for (const [key, entry] of this.cache) {
+      if (this.cache.size <= CACHE_SIZE) break;
+      this.patchOperation.disposePatch(key, entry.object);
+      this.cache.delete(key);
     }
   }
 
@@ -144,6 +172,7 @@ export class LODTileRenderer {
       this.patchOperation.disposePatch(key, entry.object);
     }
     this.patches.clear();
+    this.clearCache();
   }
 }
 
