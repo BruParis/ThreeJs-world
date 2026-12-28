@@ -1,11 +1,10 @@
 /**
- * Terrain coloring — TypeScript side: default palette and color uniforms.
+ * Terrain coloring — TypeScript side: default palette.
  *
  * The GLSL is in terrainColor.glsl (color functions, classification) and
- * terrainMaterial.frag.glsl (the per-fragment terrain stages).
+ * terrainMaterial.frag.glsl (the per-fragment terrain stages).  The colors reach
+ * the shaders through TerrainSharedUniforms.
  */
-
-import * as THREE from 'three';
 
 export const TERRAIN_WATER_HEIGHT = 0.35;
 
@@ -56,37 +55,3 @@ export const DEFAULT_TERRAIN_COLORS: TerrainColorState = {
   drainageColor:       DEFAULT_DRAINAGE_COLOR,
   debugMode:           0,
 };
-
-export function createTerrainColorUniforms(s: TerrainColorState): Record<string, THREE.IUniform> {
-  return {
-    uCliffColor:      { value: new THREE.Color(...s.cliffColor) },
-    uDirtColor:       { value: new THREE.Color(...s.dirtColor) },
-    uGrassColor1:     { value: new THREE.Color(...s.grassColor1) },
-    uGrassColor2:     { value: new THREE.Color(...s.grassColor2) },
-    uTreeColor:       { value: new THREE.Color(...s.treeColor) },
-    uSandColor:       { value: new THREE.Color(...s.sandColor) },
-    uWaterDeepColor:      { value: new THREE.Color(...s.waterDeepColor) },
-    uWaterShoreColor:     { value: new THREE.Color(...s.waterShoreColor) },
-    uWaterNormalFreq:     { value: s.waterNormalFreq },
-    uWaterNormalStrength: { value: s.waterNormalStrength },
-    uWaterRoughness:      { value: s.waterRoughness },
-    uDrainageColor:       { value: new THREE.Color(...s.drainageColor) },
-    uDebugMode:           { value: s.debugMode },
-  };
-}
-
-export function syncTerrainColorUniforms(u: Record<string, THREE.IUniform>, s: TerrainColorState): void {
-  (u.uCliffColor.value      as THREE.Color).setRGB(...s.cliffColor);
-  (u.uDirtColor.value       as THREE.Color).setRGB(...s.dirtColor);
-  (u.uGrassColor1.value     as THREE.Color).setRGB(...s.grassColor1);
-  (u.uGrassColor2.value     as THREE.Color).setRGB(...s.grassColor2);
-  (u.uTreeColor.value       as THREE.Color).setRGB(...s.treeColor);
-  (u.uSandColor.value       as THREE.Color).setRGB(...s.sandColor);
-  (u.uWaterDeepColor.value  as THREE.Color).setRGB(...s.waterDeepColor);
-  (u.uWaterShoreColor.value as THREE.Color).setRGB(...s.waterShoreColor);
-  u.uWaterNormalFreq.value     = s.waterNormalFreq;
-  u.uWaterNormalStrength.value = s.waterNormalStrength;
-  u.uWaterRoughness.value      = s.waterRoughness;
-  (u.uDrainageColor.value as THREE.Color).setRGB(...s.drainageColor);
-  u.uDebugMode.value           = s.debugMode;
-}

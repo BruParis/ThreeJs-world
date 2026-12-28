@@ -21,6 +21,7 @@ import { QuadrantSpec } from '@core/quadtree';
 import { ProjectionManager } from '@core/geometry/SphereProjection';
 import { TerrainPatchBaker, type BakedPatch } from '@core/terrain/TerrainPatchBaker';
 import { TerrainMaterial } from '@core/terrain/TerrainMaterial';
+import { TerrainSharedUniforms } from '@core/terrain/TerrainSharedUniforms';
 import { TreeCover, sphereRectCover } from '@core/terrain/TreeCover';
 import { spherePatchDomain, cubeRectDir } from '@core/terrain/PatchDomain';
 import { terrainParams, type TerrainParams, type TerrainChange } from '../../../shared/terrain/TerrainParams';
@@ -67,9 +68,10 @@ export class TerrainPatchOperation implements IPatchOperation {
   private static readonly DIRECTION_GRID_RES = 33;
 
   private readonly baker: TerrainPatchBaker;
+  /** Parameters shared by the materials of every patch. */
+  private readonly shared: TerrainSharedUniforms;
   private readonly live = new Map<string, LivePatch>();
   private readonly identity = new THREE.Matrix3();
-  private debugMode: number | null = null;
   private lastSurfaceRadius = SURFACE_OFFSET;
 
   /**
@@ -84,6 +86,7 @@ export class TerrainPatchOperation implements IPatchOperation {
   ) {
     this.baker = new TerrainPatchBaker(renderer);
     this.baker.biomeParamsFromNoise = true;
+    this.shared = new TerrainSharedUniforms(params);
   }
 
   // ── Configuration ──────────────────────────────────────────────────────────
@@ -93,8 +96,7 @@ export class TerrainPatchOperation implements IPatchOperation {
    * null follows the debug view selected in the shared parameters.
    */
   setDebugMode(mode: number | null): void {
-    this.debugMode = mode;
-    for (const patch of this.live.values()) patch.material.setDebugMode(mode, this.params);
+    this.shared.setDebugMode(mode, this.params);
   }
 
   /**
@@ -103,6 +105,7 @@ export class TerrainPatchOperation implements IPatchOperation {
    * then invalidates the LOD renderer).
    */
   applyParamsChange(change: TerrainChange): boolean {
+    this.shared.sync(this.params);
     if (change === 'elevation') return false;
 
     for (const patch of this.live.values()) {
@@ -148,7 +151,8 @@ export class TerrainPatchOperation implements IPatchOperation {
         flatUp:        null,           // sphere patch: displace along the planet direction
         domainToWorld: this.identity,  // the scene frame is the planet frame
       },
-      { wireframe, debugMode: this.debugMode },
+      this.shared,
+      { wireframe },
     );
 
     const mesh = new THREE.Mesh(this.buildGeometry(spec, domain.center), material.material);
@@ -161,6 +165,7 @@ export class TerrainPatchOperation implements IPatchOperation {
       sphereRectCover(spec, domain.center, SURFACE_OFFSET),
       kmToDistance(1),
       material.uniforms,
+      this.shared,
       baked,
       params,
     );
@@ -189,6 +194,7 @@ export class TerrainPatchOperation implements IPatchOperation {
     }
     this.live.clear();
     this.baker.dispose();
+    this.shared.dispose();
   }
 
   // ── Surface queries ────────────────────────────────────────────────────────

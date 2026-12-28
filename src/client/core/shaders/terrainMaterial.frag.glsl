@@ -11,7 +11,8 @@
 // is rotated to view space for lighting with uDomainToWorld.
 //
 // Defines (TerrainMaterial): GRASS_HEIGHT, DRAINAGE_WIDTH,
-//                            BIOME_COLOR_STANDARD, BIOME_COLOR_OCEAN.
+//                            BIOME_COLOR_STANDARD, BIOME_COLOR_OCEAN,
+//                            TERRAIN_SHARED_DEFINES.
 
 #define STANDARD
 
@@ -58,43 +59,39 @@ varying vec3 vViewPosition;
 // ── Terrain ───────────────────────────────────────────────────────────────────
 #include "terrainColor.glsl"
 
-// Baked patch textures and the values shared with the vertex stage.
+// Baked patch textures.
 uniform sampler2D uElevationTex;    // R = elevation, GBA = gradient (domain frame)
 uniform sampler2D uBaseElevTex;     // biome parameters: R = base elevation (terrain without noise), G = effective noise amp
-uniform float     uElevOffset;
-uniform float     uVerticalScale;
 uniform mat3      uDomainToWorld;   // domain (planet) frame → world frame of the scene
 
 // Detail noise (baked by the detail pass): .x = FBM, .yzw = surface gradient.
 uniform sampler2D uDetailNoiseTex;
 uniform int       uDetailNoiseEnabled;
-uniform float     uDetailNoiseStrength;
 
 varying vec2 vTerrainUv;
 varying vec3 vTerrainUp;
 varying vec3 vTerrainDomainPos;
 
-// Per-biome parameter views (TerrainMaterial BIOME_RAMP_VIEWS): channel
-// uRampChannel of uBaseElevTex (-1 = off) through a colour ramp (sorted stops:
-// the biome values, in their biome colours), a contour every uRampContourStep,
-// and a dark line at the coast (base elevation at sea level).
+// Per-biome parameter views (BiomeRampViews): channel uRampChannel of
+// uBaseElevTex through a colour ramp (stops: column uRampColumn of the biome
+// table, in the biome colours), a contour every uRampContourStep, and a dark
+// line at the coast (base elevation at sea level).
 // Called in uniform control flow only (fwidth).
-uniform int   uRampChannel;
-uniform int   uRampCount;
-uniform float uRampLevel[BIOME_MAX];
-uniform vec3  uRampColor[BIOME_MAX];
-uniform float uRampContourStep;
-uniform float uBaseSeaRaw;
 
 vec3 biomeRampColor(vec4 baseData) {
   float v = baseData[uRampChannel];
-  vec3  c = uRampColor[0];
-  for (int i = 1; i < BIOME_MAX; i++) {
-    if (i >= uRampCount) break;
-    float lo = uRampLevel[i - 1];
-    float hi = uRampLevel[i];
-    c = mix(c, uRampColor[i], clamp((v - lo) / max(hi - lo, 1e-6), 0.0, 1.0));
+  // Nearest stops below and above v; beyond the last stop, its colour.
+  float lo = -1e30, hi = 1e30;
+  vec3  cLo = vec3(0.0), cHi = vec3(0.0);
+  for (int i = 0; i < BIOME_MAX; i++) {
+    vec4 color = texelFetch(uBiomeTable, ivec2(BIOME_TABLE_COLOR, i), 0);
+    vec4 stop  = texelFetch(uBiomeTable, ivec2(uRampColumn, i), 0);
+    if (color.a == 0.0 || stop.g == 0.0) continue;
+    if (stop.r <= v && stop.r > lo) { lo = stop.r; cLo = color.rgb; }
+    if (stop.r >= v && stop.r < hi) { hi = stop.r; cHi = color.rgb; }
   }
+  if (lo < -1e29) cLo = cHi;
+  vec3 c = (lo > -1e29 && hi < 1e29 && hi > lo) ? mix(cLo, cHi, (v - lo) / (hi - lo)) : cLo;
   float fw      = max(fwidth(v), 1e-6);
   float contour = 1.0 - smoothstep(0.0, 1.5 * fw / uRampContourStep, abs(fract(v / uRampContourStep + 0.5) - 0.5));
   float e       = baseData.r;

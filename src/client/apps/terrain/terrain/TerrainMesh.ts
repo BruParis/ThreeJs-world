@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TerrainPatchBaker, type BakedPatch } from '@core/terrain/TerrainPatchBaker';
 import { TerrainMaterial } from '@core/terrain/TerrainMaterial';
+import { TerrainSharedUniforms } from '@core/terrain/TerrainSharedUniforms';
 import { TreeCover, tangentPatchCover } from '@core/terrain/TreeCover';
 import {
   tangentFrameFromLatLon,
@@ -67,6 +68,8 @@ export class TerrainMesh {
   paintSource: PatchPaintSource | null = null;
 
   private readonly baker: TerrainPatchBaker;
+  /** Parameters shared by the materials of every sub-patch. */
+  private readonly shared: TerrainSharedUniforms;
   private patch:  BakedPatch | null = null;
   private frame:  TangentFrame | null = null;
   private readonly domainToWorld = new THREE.Matrix3();
@@ -86,6 +89,7 @@ export class TerrainMesh {
     readonly params: TerrainParams = terrainParams,
   ) {
     this.baker = new TerrainPatchBaker(renderer);
+    this.shared = new TerrainSharedUniforms(params);
   }
 
   get meshes(): readonly THREE.Mesh[] { return this._meshes; }
@@ -260,6 +264,7 @@ export class TerrainMesh {
     this.disposeMeshes();
     this.disposePatch();
     this.baker.dispose();
+    this.shared.dispose();
   }
 
   // ── private ──────────────────────────────────────────────────────────────────
@@ -328,6 +333,7 @@ export class TerrainMesh {
   }
 
   private syncMaterials(): void {
+    this.shared.sync(this.params);
     for (const m of this._materials) m.sync(this.params);
     this.cover?.sync(this.params);
   }
@@ -361,6 +367,7 @@ export class TerrainMesh {
     const size           = this.params.patchSize;
     const cellSize       = size / patchesPerSide;
     const half           = size / 2;
+    this.shared.sync(this.params);
 
     for (let row = 0; row < patchesPerSide; row++) {
       for (let col = 0; col < patchesPerSide; col++) {
@@ -375,6 +382,7 @@ export class TerrainMesh {
             flatUp:        new THREE.Vector3(0, 1, 0),
             domainToWorld: this.domainToWorld,
           },
+          this.shared,
           { wireframe: this.wireframe, roughness: this.roughness },
         );
 
@@ -394,6 +402,7 @@ export class TerrainMesh {
       tangentPatchCover(p.patchSize),
       1 / p.kmPerUnit,                              // one scene unit = one terrain unit
       this._materials[0].uniforms,
+      this.shared,
       this.patch,
       p,
     );

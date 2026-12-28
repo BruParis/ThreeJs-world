@@ -14,29 +14,17 @@
 // Requires these defines (set from TypeScript, see TerrainMaterial):
 //   GRASS_HEIGHT    upper elevation of the grass zone (TERRAIN_GRASS_HEIGHT)
 //   DRAINAGE_WIDTH  ridge-map threshold of the drainage color
-// Colors are uniforms: createTerrainColorUniforms / syncTerrainColorUniforms.
+// Colors and the other shared parameters are in terrainShared.glsl
+// (TerrainSharedUniforms).
 
 
 #include "terrainSample.glsl"
 #include "shaderUtils.glsl"
 
-// uSeaLevel declared before tree.glsl / terrainClassification.glsl (required in scope).
-uniform float uSeaLevel;
+// Shared parameters (colors, uSeaLevel, tree parameters), declared before
+// tree.glsl / terrainClassification.glsl (required in scope).
+#include "terrainShared.glsl"
 
-// ── Color uniforms ────────────────────────────────────────────────────────────
-uniform vec3      uCliffColor;
-uniform vec3      uDirtColor;
-uniform vec3      uGrassColor1;
-uniform vec3      uGrassColor2;
-uniform vec3      uTreeColor;
-uniform vec3      uSandColor;
-uniform vec3      uDrainageColor;
-uniform vec3      uWaterDeepColor;
-uniform vec3      uWaterShoreColor;
-uniform float     uWaterNormalFreq;
-uniform float     uWaterNormalStrength;
-uniform float     uWaterRoughness;
-uniform int       uDebugMode;
 // Attribute texture (NearestFilter) — R = ridgeMap, G = erosionDepth (packed).
 uniform sampler2D uAttrTex;
 // Bump textures — 3D tangent vectors baked by the bump pass.

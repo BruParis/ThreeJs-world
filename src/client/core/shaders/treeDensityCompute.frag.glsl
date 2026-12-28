@@ -22,6 +22,17 @@ uniform sampler2D uAttrTex;
 uniform float uElevOffset;
 uniform float uSeaLevel;
 
+// Tree parameters (tree.glsl).
+uniform int   uTreeEnabled;
+uniform float uTreeElevMax;
+uniform float uTreeElevMin;
+uniform float uTreeCoastMargin;
+uniform float uTreeSlopeMin;
+uniform float uTreeRidgeMin;
+uniform float uTreeNoiseFreq;
+uniform float uTreeNoisePow;
+uniform float uTreeDensity;
+
 layout(location = 0) out vec4 fragColor;  // R = treeDensity
 
 #include "shaderUtils.glsl"

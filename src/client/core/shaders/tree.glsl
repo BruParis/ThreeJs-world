@@ -19,20 +19,11 @@
 //
 // Requirements before including this snippet:
 //   GRASS_HEIGHT  must be defined (upper elevation limit for trees)
-//   uSeaLevel     uniform must be in scope (declared in the fragment shader)
+//   uniforms in scope: uSeaLevel, uTreeEnabled (int), uTreeElevMax, uTreeElevMin,
+//   uTreeCoastMargin, uTreeSlopeMin, uTreeRidgeMin, uTreeNoiseFreq,
+//   uTreeNoisePow, uTreeDensity (floats)
 //
 #include "../noise/fractalNoise3.glsl"
-
-uniform int   uTreeEnabled;
-uniform float uTreeElevMax;
-uniform float uTreeElevMin;
-uniform float uTreeCoastMargin;
-uniform float uTreeSlopeMin;
-uniform float uTreeRidgeMin;
-uniform float uTreeNoiseFreq;
-uniform float uTreeNoisePow;
-uniform float uTreeDensity;
-uniform float uTreeBumpStrength;
 
 // Returns a signed tree-density value.
 // Positive  → trees present; negative → no trees (bare ground / water / cliff).

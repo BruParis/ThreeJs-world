@@ -33,15 +33,11 @@ varying vec3 vViewPosition;
 
 // ── Terrain ───────────────────────────────────────────────────────────────────
 #include "terrainSample.glsl"
+#include "terrainShared.glsl"
 
 uniform sampler2D uElevationTex;
-uniform float uElevOffset;
-uniform float uSeaLevel;
-uniform float uVerticalScale;         // displayed relief, terrain units per unit of elevation
 uniform float uUnitToLocal;           // mesh-local length of one terrain unit
-uniform float uPlanetRadius;          // world radius, terrain units
 uniform vec4  uFlatUp;                // xyz = mesh-local displacement direction, w = 1 for flat patches
-uniform float uDisplacementSmoothing; // 0 = raw texel, 1 = 3x3 [1 2 1] average (geometry only)
 
 varying vec2 vTerrainUv;
 varying vec3 vTerrainUp;

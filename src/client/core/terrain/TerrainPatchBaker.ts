@@ -60,6 +60,13 @@ import {
   type TerrainParams,
 } from '../../shared/terrain/TerrainParams';
 import { WORLD_RADIUS_KM } from '../../shared/world/World';
+import { copySharedValues } from './TerrainSharedUniforms';
+
+/** Shared terrain parameters read by the tree density pass (treeDensityCompute.frag.glsl). */
+const TREE_DENSITY_SHARED = [
+  'uElevOffset', 'uSeaLevel', 'uTreeEnabled', 'uTreeElevMax', 'uTreeElevMin', 'uTreeCoastMargin',
+  'uTreeSlopeMin', 'uTreeRidgeMin', 'uTreeNoiseFreq', 'uTreeNoisePow', 'uTreeDensity',
+] as const;
 
 export interface PatchBakeResolution {
   /** Texels per side of the elevation / attribute / tree density textures. */
@@ -286,17 +293,7 @@ export class TerrainPatchBaker {
     this.treeMaterial = make(treeDensityComputeFrag, {
       uElevTex:       { value: null },
       uAttrTex:       { value: null },
-      uElevOffset:    { value: 0 },
-      uSeaLevel:      { value: 0 },
-      uTreeEnabled:   { value: 0 },
-      uTreeElevMax:   { value: 0 },
-      uTreeElevMin:   { value: 0 },
-      uTreeCoastMargin: { value: 0 },
-      uTreeSlopeMin:  { value: 0 },
-      uTreeRidgeMin:  { value: 0 },
-      uTreeNoiseFreq: { value: 1 },
-      uTreeNoisePow:  { value: 1 },
-      uTreeDensity:   { value: 1 },
+      ...Object.fromEntries(TREE_DENSITY_SHARED.map((name) => [name, { value: 0 }])),
     }, { GRASS_HEIGHT: TERRAIN_GRASS_HEIGHT.toFixed(2) });
 
     this.bumpMaterial = make(bumpComputeFrag, {
@@ -545,17 +542,7 @@ export class TerrainPatchBaker {
 
     u.uElevTex.value       = patch.elevationTarget.textures[0];
     u.uAttrTex.value       = patch.elevationTarget.textures[1];
-    u.uElevOffset.value    = params.elevationOffset;
-    u.uSeaLevel.value      = params.seaLevel;
-    u.uTreeEnabled.value   = params.treeEnabled ? 1 : 0;
-    u.uTreeElevMax.value   = params.treeElevMax;
-    u.uTreeElevMin.value   = params.treeElevMin;
-    u.uTreeCoastMargin.value = params.treeCoastMargin;
-    u.uTreeSlopeMin.value  = params.treeSlopeMin;
-    u.uTreeRidgeMin.value  = params.treeRidgeMin;
-    u.uTreeNoiseFreq.value = params.treeNoiseFreq;
-    u.uTreeNoisePow.value  = params.treeNoisePow;
-    u.uTreeDensity.value   = params.treeDensity;
+    copySharedValues(u, TREE_DENSITY_SHARED, params);
 
     this.render(this.treeMaterial, patch.treeTarget, rect);
   }

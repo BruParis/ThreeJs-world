@@ -25,6 +25,7 @@ import treeCoverVertexShader   from '@core/shaders/treeCover.vert.glsl';
 import treeCoverFragmentShader from '@core/shaders/treeCover.frag.glsl';
 import { cubeRectDir, type CubeFaceRect } from './PatchDomain';
 import type { BakedPatch } from './TerrainPatchBaker';
+import type { TerrainSharedUniforms } from './TerrainSharedUniforms';
 import type { TerrainParams } from '../../shared/terrain/TerrainParams';
 
 /** Grid cells per side of a tile. */
@@ -161,27 +162,29 @@ export class TreeCover {
   /**
    * `placement`: the patch frame (sphereRectCover, tangentPatchCover).
    * `kmToLocal`: mesh-local length of one kilometre.
-   * `terrainUniforms`: uniforms of the patch's terrain material
-   * (uElevationTex, uElevOffset, uSeaLevel, uVerticalScale, uUnitToLocal,
-   * uTreeColor, uDomainToWorld); the cover shares them, so it follows every sync.
+   * `terrainUniforms`: per-patch uniforms of the patch's terrain material
+   * (uElevationTex, uUnitToLocal, uDomainToWorld) and `terrainShared` the
+   * shared terrain parameters (uElevOffset, uSeaLevel, uVerticalScale,
+   * uTreeColor); the cover uses the same uniform objects, so it follows every sync.
    * `patch`: the baked patch (tree density, direction grid).
    */
   constructor(
     private readonly placement: TreeCoverPlacement,
     private readonly kmToLocal: number,
     terrainUniforms: Record<string, THREE.IUniform>,
+    terrainShared: TerrainSharedUniforms,
     patch: BakedPatch,
     params: TerrainParams,
   ) {
     this.shared = {
       ...placement.uniforms,
       uElevationTex:   terrainUniforms.uElevationTex,
-      uElevOffset:     terrainUniforms.uElevOffset,
-      uSeaLevel:       terrainUniforms.uSeaLevel,
-      uVerticalScale:  terrainUniforms.uVerticalScale,
       uUnitToLocal:    terrainUniforms.uUnitToLocal,
-      uTreeColor:      terrainUniforms.uTreeColor,
       uDomainToWorld:  terrainUniforms.uDomainToWorld,
+      uElevOffset:     terrainShared.values.uElevOffset,
+      uSeaLevel:       terrainShared.values.uSeaLevel,
+      uVerticalScale:  terrainShared.values.uVerticalScale,
+      uTreeColor:      terrainShared.values.uTreeColor,
       uTreeDensityTex: { value: patch.treeTarget.texture },
       uDirTex:         { value: patch.dirTexture },
       uDirMargin:      { value: patch.domain.margin },

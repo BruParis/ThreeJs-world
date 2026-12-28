@@ -1,10 +1,9 @@
 /**
- * Tree coverage — TypeScript side: defaults and uniform helpers.
+ * Tree coverage — TypeScript side: defaults.
  *
- * The GLSL (ComputeTreeMap) is in tree.glsl.
+ * The GLSL (ComputeTreeMap) is in tree.glsl.  The parameters reach the shaders
+ * through TerrainSharedUniforms (copySharedValues for the tree density bake).
  */
-
-import * as THREE from 'three';
 
 export const TERRAIN_GRASS_HEIGHT = 0.465;
 
@@ -18,49 +17,3 @@ export const DEFAULT_TREE_NOISE_POW  = 2.0;
 export const DEFAULT_TREE_DENSITY      = 1.5;
 export const DEFAULT_TREE_BUMP_STRENGTH = 0.4;
 export const DEFAULT_TREE_BUMP_FREQ     = 80.0;
-
-// ── Uniform helpers ───────────────────────────────────────────────────────────
-
-export interface TreeUniformState {
-  treeEnabled:      boolean;
-  treeElevMax:      number;
-  treeElevMin:      number;
-  treeCoastMargin:  number;
-  treeSlopeMin:     number;
-  treeRidgeMin:     number;
-  treeNoiseFreq:    number;
-  treeNoisePow:     number;
-  treeDensity:      number;
-  treeBumpStrength: number;
-  treeBumpFreq:     number;
-}
-
-export function createTreeUniforms(s: TreeUniformState): Record<string, THREE.IUniform> {
-  return {
-    uTreeEnabled:      { value: s.treeEnabled ? 1 : 0 },
-    uTreeElevMax:      { value: s.treeElevMax },
-    uTreeElevMin:      { value: s.treeElevMin },
-    uTreeCoastMargin:  { value: s.treeCoastMargin },
-    uTreeSlopeMin:     { value: s.treeSlopeMin },
-    uTreeRidgeMin:     { value: s.treeRidgeMin },
-    uTreeNoiseFreq:    { value: s.treeNoiseFreq },
-    uTreeNoisePow:     { value: s.treeNoisePow },
-    uTreeDensity:      { value: s.treeDensity },
-    uTreeBumpStrength: { value: s.treeBumpStrength },
-    uTreeBumpFreq:     { value: s.treeBumpFreq },
-  };
-}
-
-export function syncTreeUniforms(u: Record<string, THREE.IUniform>, s: TreeUniformState): void {
-  u.uTreeEnabled.value      = s.treeEnabled ? 1 : 0;
-  u.uTreeElevMax.value      = s.treeElevMax;
-  u.uTreeElevMin.value      = s.treeElevMin;
-  u.uTreeCoastMargin.value  = s.treeCoastMargin;
-  u.uTreeSlopeMin.value     = s.treeSlopeMin;
-  u.uTreeRidgeMin.value     = s.treeRidgeMin;
-  u.uTreeNoiseFreq.value    = s.treeNoiseFreq;
-  u.uTreeNoisePow.value     = s.treeNoisePow;
-  u.uTreeDensity.value      = s.treeDensity;
-  u.uTreeBumpStrength.value = s.treeBumpStrength;
-  u.uTreeBumpFreq.value     = s.treeBumpFreq;
-}
