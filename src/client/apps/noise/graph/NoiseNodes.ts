@@ -711,6 +711,42 @@ export class SignNode extends CurveNode {
   }
 }
 
+/** Largest whole number below x. */
+export class FloorNode extends CurveNode {
+  static title = 'Floor';
+  protected readonly xRange: [number, number] = [0, 3];
+
+  constructor(title?: string) {
+    super(title ?? FloorNode.title);
+  }
+
+  protected curve(x: number): number {
+    return Math.floor(x);
+  }
+
+  protected op([x]: string[]): string {
+    return `d_floor(${x})`;
+  }
+}
+
+/** x - floor(x), in [0, 1). */
+export class FractNode extends CurveNode {
+  static title = 'Fract';
+  protected readonly xRange: [number, number] = [0, 3];
+
+  constructor(title?: string) {
+    super(title ?? FractNode.title);
+  }
+
+  protected curve(x: number): number {
+    return x - Math.floor(x);
+  }
+
+  protected op([x]: string[]): string {
+    return `d_fract(${x})`;
+  }
+}
+
 /** 1 - (1 - clamp(x, 0, 1))^Exponent (the erosion filter's pow_inv; Exponent 2 is its ease_out). */
 export class PowInvNode extends CurveNode {
   static title = 'Pow inv';
@@ -875,6 +911,8 @@ export const NODE_TYPES = {
   divide:      'math/divide',
   clamp:       'math/clamp',
   sign:        'math/sign',
+  floor:       'math/floor',
+  fract:       'math/fract',
   powInv:      'math/pow_inv',
   smoothStart: 'math/smooth_start',
   split:       'math/split',
@@ -927,6 +965,8 @@ export function registerNoiseNodes(): void {
   LiteGraph.registerNodeType(NODE_TYPES.divide,      DivideNode);
   LiteGraph.registerNodeType(NODE_TYPES.clamp,       ClampNode);
   LiteGraph.registerNodeType(NODE_TYPES.sign,        SignNode);
+  LiteGraph.registerNodeType(NODE_TYPES.floor,       FloorNode);
+  LiteGraph.registerNodeType(NODE_TYPES.fract,       FractNode);
   LiteGraph.registerNodeType(NODE_TYPES.powInv,      PowInvNode);
   LiteGraph.registerNodeType(NODE_TYPES.smoothStart, SmoothStartNode);
   LiteGraph.registerNodeType(NODE_TYPES.split,       SplitNode);

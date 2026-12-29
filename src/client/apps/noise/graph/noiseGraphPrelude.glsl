@@ -79,6 +79,10 @@ vec3 d_clamp(vec3 a, float lo, float hi) {
   return a;
 }
 
+// Whole part and remainder in [0, 1)
+vec3 d_floor(vec3 a) { return d_const(floor(a.x)); }
+vec3 d_fract(vec3 a) { return vec3(fract(a.x), a.yz); }
+
 vec3 d_sign(vec3 a) { return d_const(sign(a.x)); }
 
 // (e^(k a) - 1) / (e^k - 1)

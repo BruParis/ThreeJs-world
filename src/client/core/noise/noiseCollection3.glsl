@@ -1,4 +1,4 @@
-// Noise collection — gabor, worley, curl, stone, rift.
+// Noise collection — gabor, worley, curl, stone, rift, traps.
 //
 // 3D versions of the 2D noises of "Procedural Noise Collection" by @lumiey
 // (https://www.shadertoy.com/view/7X2SWW, https://fragcoord.xyz/s/pxmcvnpc):
@@ -6,7 +6,7 @@
 //
 // Like FractalNoise3, they are sampled at a 3D position p (terrain units).
 // `up` is the unit normal of the surface at p: the noises built on a slope
-// (curl, stone, rift) use the slope along the surface.
+// (curl, stone, rift, traps) use the slope along the surface.
 //
 // Rift (the Rift example of the Noise tab): see riftNoise3.  The plateau is 0,
 // the trench floor -0.6, plus the relief.
@@ -24,6 +24,10 @@
 //                   float gain, float texelSize)
 //     Fractal noise cut by rift trenches.  Returns vec4(value, gradient).
 //
+//   vec4 trapsNoise3(vec3 p, vec3 up, float freq, int octaves, float lacunarity,
+//                    float gain, float texelSize)
+//     Fractal noise cut into lava layers.  Returns vec4(value, gradient).
+//
 //   bool collectionHasGradient(int type)
 //     Whether collectionNoise3 returns the gradient of the type.
 //
@@ -37,6 +41,8 @@
 //   hash33, terrainBandWeight, FractalNoise3 — from fractalNoise3.glsl
 //
 // Uniforms (rift): uRiftCellFreq, uRiftLevels, uRiftWidth, uRiftSteepness, uRiftDepth, uRiftRelief.
+// Uniforms (traps): uTrapsThickness, uTrapsRiserWidth, uTrapsTread, uTrapsStrength, uTrapsVaryFreq,
+//   uTrapsTilt, uTrapsTiltFreq, uTrapsOutline, uTrapsOutlineFreq, uTrapsErosion.
 
 // Keep in sync with TerrainParams.ts.
 #define NOISE_GABOR  7
@@ -44,6 +50,7 @@
 #define NOISE_CURL   10
 #define NOISE_STONE  11
 #define NOISE_RIFT   13
+#define NOISE_TRAPS  14
 
 uniform float uRiftCellFreq;     // 1 / rift cell size (terrain units)
 uniform int   uRiftLevels;       // rift levels (branches)
@@ -51,6 +58,21 @@ uniform vec2  uRiftWidth;        // min, max (terrain units)
 uniform vec2  uRiftSteepness;    // min, max
 uniform vec2  uRiftDepth;        // min, max (noise units)
 uniform float uRiftRelief;       // share of the fractal noise kept on the plateaus and in the rifts
+
+uniform float uTrapsThickness;   // height of a layer (noise units)
+uniform float uTrapsRiserWidth;  // share of a layer taken by its riser, 0 to 1
+uniform float uTrapsTread;       // slope of the treads, times the slope of the fractal noise (< 1)
+uniform vec2  uTrapsStrength;    // layering: min, max (0 = the fractal noise, 1 = full risers and treads)
+uniform float uTrapsVaryFreq;    // 1 / distance over which the layering varies (terrain units)
+uniform float uTrapsTilt;        // mean tilt of the layers (noise units per terrain unit)
+uniform float uTrapsTiltFreq;    // 1 / distance over which the tilt changes direction (terrain units)
+uniform float uTrapsOutline;     // displacement of the outline noise (terrain units)
+uniform float uTrapsOutlineFreq; // 1 / wavelength of its coarsest octave (terrain units)
+uniform vec2  uTrapsErosion;     // share of the erosion applied: on the treads, on the risers
+
+// Share of the erosion to apply at the last point evaluated, 0 to 1.
+// Written by trapsNoise3.
+float noiseErosion = 1.0;
 
 // ── Lattice noises ───────────────────────────────────────────────────────────
 
@@ -212,16 +234,73 @@ vec4 riftNoise3(vec3 p, vec3 up, float freq, int octaves, float lacunarity, floa
   return uRiftRelief * base + rift;
 }
 
+// ── Traps ────────────────────────────────────────────────────────────────────
+
+// Vertical shift of the layers by the variation noise, in layers.
+#define TRAPS_SHIFT 2.0
+// Mean slope of a noise octave of frequency 1 along the surface.
+#define TRAPS_NOISE_SLOPE 0.6
+// Octaves of the outline noise.
+#define TRAPS_OUTLINE_OCTAVES 4
+
+// The fractal noise f cut into layers of height uTrapsThickness.  In each
+// layer, f is reshaped into a riser (the first uTrapsRiserWidth of the layer)
+// then a tread (uTrapsTread times the slope of f), with a continuous slope:
+//   f + strength * thickness * (profile(r) - r),   r = position in the layer, 0 to 1
+// A slow noise varies the strength and shifts the layers.  A second one tilts
+// them (uTrapsTilt), so their edges cross the contours of f.  Layers narrower
+// than the texel fade to f.  f is sampled at a position displaced by the outline
+// noise, which makes the edges of the layers jagged.  noiseErosion receives
+// uTrapsErosion.
+// Returns vec4(value, gradient); the gradient leaves out the derivative of the
+// displacement, so the gullies of the erosion follow the slope of f.
+vec4 trapsNoise3(vec3 p, vec3 up, float freq, int octaves, float lacunarity, float gain, float texelSize) {
+  vec4 vary = FractalNoise3(p + vec3(7.9, 31.3, 13.1), uTrapsVaryFreq, 1, 2.0, 0.5, texelSize);
+
+  float t        = clamp(vary.x / 0.6 + 0.5, 0.0, 1.0);
+  float strength = mix(uTrapsStrength.x, uTrapsStrength.y, t);
+  vec3  dStrength = (t > 0.0 && t < 1.0) ? (uTrapsStrength.y - uTrapsStrength.x) / 0.6 * vary.yzw : vec3(0.0);
+
+  // Slope of a noise, each octave displacing half as far as the one before.
+  vec3 shift = FractalNoise3(p + vec3(3.1, 17.7, 41.9), uTrapsOutlineFreq, TRAPS_OUTLINE_OCTAVES,
+                             2.0, 0.25, texelSize).yzw / uTrapsOutlineFreq;
+  shift -= up * dot(shift, up);
+  vec4 f = FractalNoise3(p + strength * uTrapsOutline * shift, freq, octaves, lacunarity, gain, texelSize);
+
+  vec4 tilt = FractalNoise3(p + vec3(29.3, 11.9, 5.7), uTrapsTiltFreq, 1, 2.0, 0.5, texelSize)
+            * uTrapsTilt / (TRAPS_NOISE_SLOPE * uTrapsTiltFreq);
+
+  vec4  layer = (f + tilt) / uTrapsThickness + TRAPS_SHIFT * vary;
+  float r     = fract(layer.x);
+
+  // profile(r) = tread · r + (1 - tread) · smoothstep(0, w, r).
+  // d = profile(r) - r, centred on 0.
+  float rise  = 1.0 - uTrapsTread;
+  float w     = uTrapsRiserWidth;
+  float s     = min(r / w, 1.0);
+  float d     = rise * (s * s * (3.0 - 2.0 * s) - r - 0.5 * (1.0 - w));
+  float slope = rise * (6.0 * s * (1.0 - s) / w - 1.0);
+
+  vec3  along = layer.yzw - up * dot(layer.yzw, up);
+  float fade  = terrainBandWeight(1.0 / max(length(along), 1e-6), texelSize);
+  float h     = uTrapsThickness * fade;
+  noiseErosion = mix(1.0, mix(uTrapsErosion.x, uTrapsErosion.y, 4.0 * s * (1.0 - s)), strength * fade);
+  return f + h * vec4(strength * d, strength * slope * layer.yzw + d * dStrength);
+}
+
 // ── Terrain noise types ──────────────────────────────────────────────────────
 
 bool collectionHasGradient(int type) {
-  return type < NOISE_CURL || type == NOISE_RIFT;
+  return type < NOISE_CURL || type == NOISE_RIFT || type == NOISE_TRAPS;
 }
 
 vec4 _collectionRaw3(int type, vec3 p, vec3 up, float freq, int octaves, float lacunarity,
                      float gain, float texelSize) {
   if (type == NOISE_RIFT) {
     return riftNoise3(p, up, freq, octaves, lacunarity, gain, texelSize);
+  }
+  if (type == NOISE_TRAPS) {
+    return trapsNoise3(p, up, freq, octaves, lacunarity, gain, texelSize);
   }
   if (collectionHasGradient(type)) {
     return octaveNoise3(type, p, freq, octaves, lacunarity, gain, texelSize);
@@ -251,6 +330,7 @@ vec2 _collectionRange(int type) {
   if (type == NOISE_WORLEY)        return vec2(0.48, 1.15);
   if (type == NOISE_CURL)          return vec2(0.63, 0.6);
   if (type == NOISE_RIFT)          return vec2(0.0,  1.0);
+  if (type == NOISE_TRAPS)         return vec2(0.0,  1.0);
   return vec2(0.07, 1.8);   // stone
 }
 

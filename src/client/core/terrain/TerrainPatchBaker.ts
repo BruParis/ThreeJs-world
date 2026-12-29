@@ -58,6 +58,7 @@ import {
   BIOME_NOISE_TYPES,
   BIOME_TRANSITION_KM_RANGE,
   NOISE_TYPE_RIFT,
+  NOISE_TYPE_TRAPS,
   type TerrainParams,
 } from '../../shared/terrain/TerrainParams';
 import { WORLD_RADIUS_KM } from '../../shared/world/World';
@@ -260,6 +261,16 @@ export class TerrainPatchBaker {
       uRiftCellFreq:          { value: 1 },
       uRiftLevels:            { value: 1 },
       uRiftRelief:            { value: 1 },
+      uTrapsThickness:        { value: 1 },
+      uTrapsRiserWidth:       { value: 0.5 },
+      uTrapsTread:            { value: 0.5 },
+      uTrapsStrength:         { value: new THREE.Vector2(1, 1) },
+      uTrapsVaryFreq:         { value: 1 },
+      uTrapsTilt:             { value: 0 },
+      uTrapsTiltFreq:         { value: 1 },
+      uTrapsOutline:          { value: 0 },
+      uTrapsOutlineFreq:      { value: 1 },
+      uTrapsErosion:          { value: new THREE.Vector2(1, 1) },
       uBiomeLandFloor:        { value: 0 },
       uBiomeSeaRaw:           { value: 0 },
       uPaintEnabled:          { value: 0 },
@@ -476,6 +487,18 @@ export class TerrainPatchBaker {
     u.uRiftCellFreq.value = params.kmPerUnit / params.riftSpacingKm;
     u.uRiftLevels.value = params.riftLevels;
     u.uRiftRelief.value = params.riftPlateauRelief;
+
+    const trapsKmPerUnit = params.elevationAmplitudeKm * 0.5 * params.collectionNoiseParams[NOISE_TYPE_TRAPS].amp;
+    u.uTrapsThickness.value = params.trapsThicknessKm / trapsKmPerUnit;
+    u.uTrapsRiserWidth.value = params.trapsRiserWidth;
+    u.uTrapsTread.value = params.trapsTreadSlope;
+    (u.uTrapsStrength.value as THREE.Vector2).set(params.trapsStrengthMin, params.trapsStrengthMax);
+    u.uTrapsVaryFreq.value = params.kmPerUnit / params.trapsVariationKm;
+    u.uTrapsTilt.value = Math.tan(params.trapsTiltDeg * Math.PI / 180) * params.kmPerUnit / trapsKmPerUnit;
+    u.uTrapsTiltFreq.value = params.kmPerUnit / params.trapsTiltKm;
+    u.uTrapsOutline.value = params.trapsJaggednessKm / params.kmPerUnit;
+    u.uTrapsOutlineFreq.value = params.kmPerUnit / params.trapsJaggednessWavelengthKm;
+    (u.uTrapsErosion.value as THREE.Vector2).set(params.trapsTreadErosion, params.trapsRiserErosion);
 
     u.uErosionEnabled.value        = params.erosionEnabled ? 1 : 0;
     u.uErosionOctaves.value        = params.erosionOctaves;

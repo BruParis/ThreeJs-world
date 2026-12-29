@@ -77,18 +77,22 @@ vec4 _biomeSlotNoise(int k, vec3 P, vec3 up) {
   return uBiomeNoiseAmp[k] * n;
 }
 
-// The slot noises weighted by biomeNoiseWeight, with their gradient.  With
+// The slot noises weighted by biomeNoiseWeight, with their gradient;
+// noiseErosion receives the weighted share of the erosion.  With
 // needSlope, the gradient of the slots without one is taken by central differences.
 vec4 _biomeNoise(vec3 P, vec3 up, bool needSlope) {
   vec3 t1, t2;
   terrainTangentBasis(up, t1, t2);
-  vec4 sum = vec4(0.0);
+  vec4  sum     = vec4(0.0);
+  float erosion = 0.0;
   // uLoopGuard: loops not unrolled, the noises compiled once (shader size).
   for (int k = 0; k < BIOME_NOISE_SLOTS + uLoopGuard; k++) {
     float w = biomeNoiseWeight[k];
     if (w <= 0.0) continue;
     int  type = uBiomeNoiseType[k];
+    noiseErosion = 1.0;
     vec4 n    = _biomeSlotNoise(k, P, up);
+    erosion  += w * noiseErosion;
     if (needSlope && type != 4 && !collectionHasGradient(type)) {
       float GE = 0.05 / uBiomeNoiseFreq[k];
       float d1 = 0.0, d2 = 0.0;
@@ -102,6 +106,7 @@ vec4 _biomeNoise(vec3 P, vec3 up, bool needSlope) {
     }
     sum += w * n;
   }
+  noiseErosion = erosion;
   return sum;
 }
 #elif defined(COLLECTION_NOISE)
@@ -283,10 +288,17 @@ void computeElevation(vec3 P, vec3 up, float baseLevel, vec3 baseSlope, float am
   float realSlope = length(rawSlope) * uRealSlopeScale;
   float gullyMask = smoothstep(0.7 * uGullyMinSlope, uGullyMinSlope, realSlope);
 
+  // Share of the erosion the noise lets through.
+  float erosionShare = 1.0;
+#if defined(COLLECTION_NOISE) || defined(BIOME_NOISE_SLOTS)
+  erosionShare = noiseErosion;
+#endif
+  gullyMask *= erosionShare;
+
   applyTerrain(
     P, up, rawN, rawSlope, baseLevel, fadeRange, heightScale, gullyMask,
     uErosionEnabled,
-    uErosionOctaves, uErosionScale, l1.y /* strength */,
+    uErosionOctaves, uErosionScale, l1.y * erosionShare /* strength */,
     l1.z /* gully weight */, l1.w /* detail */, uErosionLacunarity,
     l2.x /* gain */, uErosionCellScale, l2.y /* normalization */,
     l2.z /* ridge rounding */, l2.w /* crease rounding */, uErosionLowering,

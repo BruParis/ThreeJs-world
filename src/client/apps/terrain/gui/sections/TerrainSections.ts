@@ -16,6 +16,7 @@ import {
   NOISE_TYPE_GAUSSIAN,
   NOISE_TYPE_OPTIONS,
   NOISE_TYPE_RIFT,
+  NOISE_TYPE_TRAPS,
   type FractalNoiseParams,
 } from '../../../../shared/terrain/TerrainParams';
 import {
@@ -112,6 +113,7 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
 
   const isOctave   = () => P.isOctaveNoise;
   const isRift     = () => P.noiseType === NOISE_TYPE_RIFT;
+  const isTraps    = () => P.noiseType === NOISE_TYPE_TRAPS;
   const isGaussian = () => P.noiseType === NOISE_TYPE_GAUSSIAN;
   const isStdNoise = () => !isOctave() && !isGaussian() && !P.isBiomeNoise;
 
@@ -144,6 +146,7 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
   const octave: { hidden: boolean; refresh(): void }[] = [];
   const gauss: { hidden: boolean }[]   = [];
   const rift: { hidden: boolean }[]    = [];
+  const traps: { hidden: boolean }[]   = [];
   const paintable = (b: { element: HTMLElement }, id: PaintLayerId) => attachPaintIcon(b.element, id, paint);
 
   // ── Pattern ───────────────────────────────────────────────────────────────
@@ -189,6 +192,37 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
     pattern.addBinding(riftParams, 'plateauRelief', { label: 'Plateau relief', min: 0, max: 1, step: 0.05 })
       .on('change', ({ value }) => { P.riftPlateauRelief = value; upd.elevation(); }),
   );
+  const trapsParams = {
+    thicknessKm: P.trapsThicknessKm,
+    riserWidth:  P.trapsRiserWidth,
+    tread:       P.trapsTreadSlope,
+    strengthMin: P.trapsStrengthMin,
+    strengthMax: P.trapsStrengthMax,
+    tiltDeg:     P.trapsTiltDeg,
+    jaggednessKm: P.trapsJaggednessKm,
+    treadErosion: P.trapsTreadErosion,
+    riserErosion: P.trapsRiserErosion,
+  };
+  traps.push(
+    pattern.addBinding(trapsParams, 'thicknessKm', { label: 'Layer height (km)', min: 0.05, max: 1, step: 0.05 })
+      .on('change', ({ value }) => { P.trapsThicknessKm = value; upd.elevation(); }),
+    pattern.addBinding(trapsParams, 'riserWidth', { label: 'Riser width', min: 0.05, max: 1, step: 0.05 })
+      .on('change', ({ value }) => { P.trapsRiserWidth = value; upd.elevation(); }),
+    pattern.addBinding(trapsParams, 'tread', { label: 'Tread slope (x)', min: 0, max: 0.95, step: 0.05 })
+      .on('change', ({ value }) => { P.trapsTreadSlope = value; upd.elevation(); }),
+    pattern.addBinding(trapsParams, 'strengthMin', { label: 'Layering min', min: 0, max: 1, step: 0.05 })
+      .on('change', ({ value }) => { P.trapsStrengthMin = value; upd.elevation(); }),
+    pattern.addBinding(trapsParams, 'strengthMax', { label: 'Layering max', min: 0, max: 1, step: 0.05 })
+      .on('change', ({ value }) => { P.trapsStrengthMax = value; upd.elevation(); }),
+    pattern.addBinding(trapsParams, 'tiltDeg', { label: 'Layer tilt (deg)', min: 0, max: 3, step: 0.1 })
+      .on('change', ({ value }) => { P.trapsTiltDeg = value; upd.elevation(); }),
+    pattern.addBinding(trapsParams, 'jaggednessKm', { label: 'Jaggedness (km)', min: 0, max: 12, step: 0.5 })
+      .on('change', ({ value }) => { P.trapsJaggednessKm = value; upd.elevation(); }),
+    pattern.addBinding(trapsParams, 'treadErosion', { label: 'Erosion on treads', min: 0, max: 1, step: 0.05 })
+      .on('change', ({ value }) => { P.trapsTreadErosion = value; upd.elevation(); }),
+    pattern.addBinding(trapsParams, 'riserErosion', { label: 'Erosion on risers', min: 0, max: 1, step: 0.05 })
+      .on('change', ({ value }) => { P.trapsRiserErosion = value; upd.elevation(); }),
+  );
   const gaussParams = { sigma: P.gaussianParams.sigma, amplitude: P.gaussianParams.amplitude };
   gauss.push(
     pattern.addBinding(gaussParams, 'sigma', { label: 'Sigma', min: 0.05, max: 2.0, step: 0.01 })
@@ -225,6 +259,7 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
     for (const b of octave)  b.hidden = !isOctave();
     for (const b of gauss)   b.hidden = !isGaussian();
     for (const b of rift)    b.hidden = !isRift();
+    for (const b of traps)   b.hidden = !isTraps();
   };
   updateVisibility();
 

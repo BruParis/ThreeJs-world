@@ -13,6 +13,7 @@
  *   worley       the Worley noise block
  *
  *   rift         the Rift noise of the terrain (buildRift)
+ *   traps        the Traps noise of the terrain (buildTraps)
  */
 
 import { LGraph, LGraphGroup, LiteGraph } from '@comfyorg/litegraph';
@@ -20,7 +21,7 @@ import { NODE_TYPES, NoiseNode } from './NoiseNodes';
 
 export type ExampleGraph =
   | 'basic' | 'domainWarp' | 'erosion'
-  | 'curl' | 'stone' | 'gabor' | 'worley' | 'rift';
+  | 'curl' | 'stone' | 'gabor' | 'worley' | 'rift' | 'traps';
 
 function addNode(
   graph: LGraph, type: string, x: number, y: number, widgets: Record<string, number> = {}, title?: string,
@@ -602,6 +603,112 @@ function buildRift(graph: LGraph): void {
   sum.connect(0, output, 0);
 }
 
+/**
+ * The Traps noise of the terrain (noiseCollection3.glsl trapsNoise3) in blocks:
+ *   base      f = fractal noise at the position displaced by the slope of the
+ *             outline noise (jagged edges of the layers)
+ *   layer     x = (f + tilt) / thickness + shift, r = fract(x);
+ *             tilt and shift are slow noises
+ *   profile   0.3 r + 0.7 smoothstep(0, 0.6, r): a riser then a tread
+ *   output    f + strength · thickness · (profile - r)
+ *   mask      share of the erosion to apply: 0.2 + 0.5 · 4 s (1 - s),
+ *             s = clamp(r / 0.6, 0, 1): 0.2 on the treads, up to 0.7 on the risers
+ * Unlike the shader, the strength is the same everywhere and the layers raise
+ * the mean height a little.
+ */
+function buildTraps(graph: LGraph): void {
+  const node = (type: string, widgets: Record<string, number> = {}, title?: string) =>
+    addNode(graph, type, 0, 0, widgets, title);
+  const T = NODE_TYPES;
+
+  const position  = node(T.position);
+  const seedO     = node(T.rng, { Seed: 32 });
+  const outline   = node(T.fractal, { Frequency: 4, Octaves: 4, Gain: 0.25 }, 'Outline noise');
+  const outlineS  = node(T.scaleOffset, { Scale: 0.01 }, 'Jaggedness');
+  const displaced = node(T.add, {}, 'Displaced position');
+  const base      = node(T.fractal, {}, 'Base');
+  const seed      = node(T.rng, { Seed: 31 });
+  const slow      = node(T.fractal, { Frequency: 0.5, Octaves: 1 }, 'Slow noise');
+  const thickness = node(T.constant, { Value: 0.3 }, 'Layer height');
+
+  const seedT  = node(T.rng, { Seed: 33 });
+  const tiltN  = node(T.fractal, { Frequency: 0.5, Octaves: 1 }, 'Tilt noise');
+  const tilt   = node(T.scaleOffset, { Scale: 3.5 }, 'Layer tilt');
+  const tilted = node(T.add, {}, 'f + tilt');
+
+  const layers = node(T.divide, {}, '÷ layer height');
+  const shift  = node(T.scaleOffset, { Scale: 2 }, 'Shift');
+  const x      = node(T.add, {}, 'x');
+  const r      = node(T.fract, {}, 'r');
+
+  const riser   = node(T.smoothstep, { 'Edge 0': 0, 'Edge 1': 0.6 }, 'Riser');
+  const tread   = node(T.mix, { T: 0.3 }, 'Tread share');
+  const change  = node(T.subtract, {}, 'Profile - r');
+
+  const height   = node(T.multiply, {}, '× layer height');
+  const strength = node(T.scaleOffset, { Scale: 1 }, 'Strength');
+  const sum      = node(T.add, {}, 'Base + layers');
+  const output   = node(T.output);
+
+  const maskT = node(T.scaleOffset, { Scale: 1 / 0.6 }, 'r ÷ riser width');
+  const maskS = node(T.clamp, { Min: 0, Max: 1 }, 's');
+  const maskI = node(T.scaleOffset, { Scale: -1, Offset: 1 }, '1 - s');
+  const maskB = node(T.multiply, {}, 's (1 - s)');
+  const mask  = node(T.scaleOffset, { Scale: 2, Offset: 0.2 }, 'Erosion mask');
+
+  const layout = new GroupLayout(graph);
+  layout.group('Base fractal noise, at a displaced position', COLORS.input,
+    [[seedO, outline, outlineS], [position, displaced, base]]);
+  layout.group('Layer height, slow noise', COLORS.input, [[thickness], [seed, slow]]);
+  layout.nextColumn();
+  layout.group('Tilt of the layers', COLORS.start, [[seedT, tiltN], [tilt, tilted]]);
+  layout.group('Position in the layer', COLORS.start, [[layers, shift], [x, r]]);
+  layout.nextColumn();
+  layout.group('Profile of a layer: riser, then tread', COLORS.octave, [[riser, tread], [change]]);
+  layout.group('Erosion mask: low on the treads, high on the risers', COLORS.octave,
+    [[maskT, maskS, maskI], [maskB, mask]]);
+  layout.nextColumn();
+  layout.group('Output', COLORS.output, [[height, strength], [sum, output]]);
+
+  seedO.connect(0, outline, 1);
+  outline.connect(1, outlineS, 0);
+  position.connect(0, displaced, 0);
+  outlineS.connect(0, displaced, 1);
+  displaced.connect(0, base, 0);
+
+  seed.connect(0, slow, 1);
+  seedT.connect(0, tiltN, 1);
+  tiltN.connect(0, tilt, 0);
+  base.connect(0, tilted, 0);
+  tilt.connect(0, tilted, 1);
+  tilted.connect(0, layers, 0);
+  thickness.connect(0, layers, 1);
+  slow.connect(0, shift, 0);
+  layers.connect(0, x, 0);
+  shift.connect(0, x, 1);
+  x.connect(0, r, 0);
+
+  r.connect(0, riser, 0);
+  riser.connect(0, tread, 0);
+  r.connect(0, tread, 1);
+  tread.connect(0, change, 0);
+  r.connect(0, change, 1);
+
+  r.connect(0, maskT, 0);
+  maskT.connect(0, maskS, 0);
+  maskS.connect(0, maskI, 0);
+  maskS.connect(0, maskB, 0);
+  maskI.connect(0, maskB, 1);
+  maskB.connect(0, mask, 0);
+
+  change.connect(0, height, 0);
+  thickness.connect(0, height, 1);
+  height.connect(0, strength, 0);
+  base.connect(0, sum, 0);
+  strength.connect(0, sum, 1);
+  sum.connect(0, output, 0);
+}
+
 const BUILDERS: Record<ExampleGraph, (graph: LGraph) => void> = {
   basic:      buildBasic,
   domainWarp: buildDomainWarp,
@@ -611,6 +718,7 @@ const BUILDERS: Record<ExampleGraph, (graph: LGraph) => void> = {
   gabor:      buildGabor,
   worley:     buildWorley,
   rift:       buildRift,
+  traps:      buildTraps,
 };
 
 /** Replaces the content of `graph` with an example. */

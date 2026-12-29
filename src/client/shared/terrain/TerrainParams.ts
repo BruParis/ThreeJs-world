@@ -103,6 +103,7 @@ export const NOISE_TYPE_STONE    = 11;
 /** Each biome with its own noise (TerrainParams.biomeNoiseType). */
 export const NOISE_TYPE_BIOME    = 12;
 export const NOISE_TYPE_RIFT     = 13;
+export const NOISE_TYPE_TRAPS    = 14;
 
 /** Noise types of the Terrain panel, by name. */
 export const NOISE_TYPE_OPTIONS = {
@@ -113,6 +114,7 @@ export const NOISE_TYPE_OPTIONS = {
   Curl:            NOISE_TYPE_CURL,
   Stone:           NOISE_TYPE_STONE,
   Rift:            NOISE_TYPE_RIFT,
+  Traps:           NOISE_TYPE_TRAPS,
   Gabor:           NOISE_TYPE_GABOR,
   Worley:          NOISE_TYPE_WORLEY,
   Biome:           NOISE_TYPE_BIOME,
@@ -129,6 +131,7 @@ export const BIOME_NOISE_OPTIONS = {
   Curl:         NOISE_TYPE_CURL,
   Stone:        NOISE_TYPE_STONE,
   Rift:         NOISE_TYPE_RIFT,
+  Traps:        NOISE_TYPE_TRAPS,
 } as const;
 
 /** Noise types of BIOME_NOISE_OPTIONS, by slot. */
@@ -214,7 +217,7 @@ export class TerrainParams {
   fractalNoiseParams: FractalNoiseParams = { freq: 3.0, octaves: 3, lacunarity: 2.0, gain: 0.1, amp: 0.33 };
   /**
    * Parameters of the noise collection (noiseCollection3.glsl), by noise type.
-   * The Rift noise cuts its rifts into the fractal noise: it shares fractalNoiseParams.
+   * The Rift and Traps noises are built on the fractal noise: they share fractalNoiseParams.
    */
   collectionNoiseParams: Record<number, FractalNoiseParams> = {
     [NOISE_TYPE_GABOR]:   { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
@@ -222,6 +225,7 @@ export class TerrainParams {
     [NOISE_TYPE_CURL]:    { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
     [NOISE_TYPE_STONE]:   { freq: 1.0, octaves: 6, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
     [NOISE_TYPE_RIFT]:    this.fractalNoiseParams,
+    [NOISE_TYPE_TRAPS]:   this.fractalNoiseParams,
   };
   noiseType: number = NOISE_TYPE_BIOME;
   /** Rift noise: size of the rift cells, km. */
@@ -239,6 +243,28 @@ export class TerrainParams {
   riftDepthMaxKm = 1.0;
   /** Rift noise: share of the fractal noise kept on the plateaus and in the rifts. */
   riftPlateauRelief = 0.5;
+  /** Traps noise: height of a lava layer, km at amp scale 1. */
+  trapsThicknessKm = 0.5;
+  /** Traps noise: share of a layer taken by its riser, the rest is its tread. */
+  trapsRiserWidth = 0.6;
+  /** Traps noise: slope of the treads, times the slope of the fractal noise. */
+  trapsTreadSlope = 0.3;
+  /** Traps noise: layering (0 = plain fractal noise, 1 = full risers and treads), varies between min and max. */
+  trapsStrengthMin = 0.3;
+  trapsStrengthMax = 1.0;
+  /** Traps noise: distance over which the layering varies, km. */
+  trapsVariationKm = 600;
+  /** Traps noise: mean tilt of the lava layers at amp scale 1, degrees (0 = the edges of the layers follow the contours). */
+  trapsTiltDeg = 1.0;
+  /** Traps noise: distance over which the tilt changes direction, km. */
+  trapsTiltKm = 200;
+  /** Traps noise: displacement that makes the edges of the layers jagged, km (0 = smooth edges). */
+  trapsJaggednessKm = 4;
+  /** Traps noise: wavelength of the coarsest octave of that displacement, km. */
+  trapsJaggednessWavelengthKm = 25;
+  /** Traps noise: share of the erosion applied on the treads and on the risers. */
+  trapsTreadErosion = 0.2;
+  trapsRiserErosion = 0.7;
 
   /** Uniform shift applied to the elevation before the sea-level test. */
   elevationOffset = 0.0;
@@ -354,7 +380,7 @@ export class TerrainParams {
     [BIOME_OROGEN_VERY_HIGH]: NOISE_TYPE_GABOR,
     [BIOME_BASIN]:            NOISE_TYPE_RIFT,
     [BIOME_MAGMATIC]:         NOISE_TYPE_RIFT,
-    [BIOME_IGNEOUS_PROVINCE]: NOISE_TYPE_RIFT,
+    [BIOME_IGNEOUS_PROVINCE]: NOISE_TYPE_TRAPS,
   };
   /**
    * Land biomes: minimum elevation above sea level, km.  The terrain
