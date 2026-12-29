@@ -20,6 +20,7 @@ import {
 } from '../visualization/TectonicsDrawingUtils';
 import { SceneManager } from './SceneManager';
 import { areaToKm2 } from '../../../shared/world/World';
+import { enableLineVertexAlpha } from '../visualization/LineVertexAlpha';
 
 /**
  * Manages all visualization elements: meshes, materials, lines, and rebuild logic.
@@ -136,12 +137,13 @@ export class VisualizationManager {
     });
 
     this.motionVecLinesMaterial = new LineMaterial({
-      linewidth: 1,
+      linewidth: 3,
       depthTest: true,
-      depthWrite: true,
+      depthWrite: false,
       vertexColors: true,
       visible: false,
     });
+    enableLineVertexAlpha(this.motionVecLinesMaterial);
 
     this.boundaryLinesMaterial = new LineMaterial({
       linewidth: 8,

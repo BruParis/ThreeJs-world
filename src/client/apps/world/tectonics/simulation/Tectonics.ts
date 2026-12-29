@@ -329,6 +329,73 @@ function _transferBorderTilesToDominantPlateLoop(tectonicSystem: TectonicSystem,
 
 }
 
+/** Fraction of the planet area targeted by the largest plate */
+const LARGEST_PLATE_AREA_FRACTION = 0.2;
+
+/**
+ * Target area fractions of the plates, summing to 1, largest first.
+ * The largest plate gets LARGEST_PLATE_AREA_FRACTION; plate i (i = 2..n) gets a share
+ * of the rest proportional to 1/i.
+ */
+function _plateTargetAreas(numPlates: number): number[] {
+  if (numPlates === 1) {
+    return [1];
+  }
+
+  let harmonicSum = 0;
+  for (let i = 2; i <= numPlates; i++) {
+    harmonicSum += 1 / i;
+  }
+
+  const targets = [LARGEST_PLATE_AREA_FRACTION];
+  for (let i = 2; i <= numPlates; i++) {
+    targets.push((1 - LARGEST_PLATE_AREA_FRACTION) * (1 / i) / harmonicSum);
+  }
+  return targets;
+}
+
+/** Number of random candidate tiles tried per seed */
+const SEED_CANDIDATES = 30;
+
+/**
+ * Selects one seed tile per target area fraction, in the order of the targets.
+ * A fraction f maps to a spherical cap of angular radius acos(1 - 2f). For each seed,
+ * among SEED_CANDIDATES random tiles, keeps the one maximizing the smallest
+ * (angular distance / (cap radius + cap radius of the placed seed)) over the placed seeds.
+ */
+function _selectSeeds(allTiles: Tile[], targetAreas: number[]): Tile[] {
+  const seeds: Tile[] = [];
+  const seedRadii: number[] = [];
+
+  for (const target of targetAreas) {
+    const radius = Math.acos(1 - 2 * target);
+    let bestTile = allTiles[Math.floor(Math.random() * allTiles.length)];
+    let bestScore = -Infinity;
+
+    for (let c = 0; c < SEED_CANDIDATES && seeds.length > 0; c++) {
+      const candidate = allTiles[Math.floor(Math.random() * allTiles.length)];
+      if (seeds.includes(candidate)) {
+        continue;
+      }
+
+      let score = Infinity;
+      seeds.forEach((seed, i) => {
+        score = Math.min(score, candidate.centroid.angleTo(seed.centroid) / (radius + seedRadii[i]));
+      });
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestTile = candidate;
+      }
+    }
+
+    seeds.push(bestTile);
+    seedRadii.push(radius);
+  }
+
+  return seeds;
+}
+
 function buildTectonicSystem(halfedgeGraph: HalfedgeGraph, numPlates: number): TectonicSystem {
   console.log("Building tectonic system with", numPlates, "plates.");
 
@@ -340,33 +407,12 @@ function buildTectonicSystem(halfedgeGraph: HalfedgeGraph, numPlates: number): T
   const allTiles = Array.from(new Set(edge2TileMap.values()));
   console.log(`Total tiles created: ${allTiles.length}`);
 
-  // 3) Select seeds: first 2 at poles, rest random
-  const seeds: Tile[] = [];
+  // 3) Select seeds spaced according to the target area of each plate
+  const targetAreas = _plateTargetAreas(numPlates);
+  const seeds = _selectSeeds(allTiles, targetAreas);
 
-  if (numPlates >= 2) {
-    // Find tile closest to north pole (highest Y centroid)
-    const northPoleTile = allTiles.reduce((best, tile) =>
-      tile.centroid.y > best.centroid.y ? tile : best
-    );
-    seeds.push(northPoleTile);
-
-    // Find tile closest to south pole (lowest Y centroid)
-    const southPoleTile = allTiles.reduce((best, tile) =>
-      tile.centroid.y < best.centroid.y ? tile : best
-    );
-    seeds.push(southPoleTile);
-
-    // Fill remaining seeds with random tiles (excluding pole tiles)
-    const remainingTiles = allTiles.filter(t => t !== northPoleTile && t !== southPoleTile);
-    const shuffled = remainingTiles.sort(() => 0.5 - Math.random());
-    seeds.push(...shuffled.slice(0, numPlates - 2));
-  } else if (numPlates === 1) {
-    // Single plate: just pick any tile
-    seeds.push(allTiles[0]);
-  }
-
-  // 4) Perform flood fill to assign tiles to plates
-  const plates = floodFill(tectonicSystem, seeds, edge2TileMap);
+  // 4) Perform flood fill to assign tiles to plates, each plate growing toward its target area
+  const plates = floodFill(tectonicSystem, seeds, edge2TileMap, targetAreas);
 
   plates.forEach(plate => tectonicSystem.plates.add(plate));
 
@@ -520,9 +566,7 @@ function computeBoundaryDominance(tectonicSystem: TectonicSystem): void {
 }
 
 /**
- * Computes the divergent edge ratio for a plate, weighted by plate area.
- * Returns the ratio of divergent boundary edges to total boundary edges,
- * multiplied by the plate's area for area-weighted sorting.
+ * Computes the ratio of divergent boundary edges to total boundary edges of a plate.
  */
 function computePlateDivergentRatio(plate: Plate, tectonicSystem: TectonicSystem): number {
   let divergentCount = 0;
@@ -541,59 +585,46 @@ function computePlateDivergentRatio(plate: Plate, tectonicSystem: TectonicSystem
     }
   }
 
-  const ratio = totalCount > 0 ? divergentCount / totalCount : 0;
-  return ratio * plate.area;
+  return totalCount > 0 ? divergentCount / totalCount : 0;
 }
 
+/** Maximum number of small oceanic plates besides the largest plate */
+const MAX_SMALL_OCEANIC_PLATES = 2;
+
 /**
- * Assigns categories (continental or oceanic) to plates based on area ratio.
- * Uses a greedy approximation algorithm to achieve the target area distribution.
- * Plates with more divergent boundaries are biased toward oceanic.
+ * Assigns categories (continental or oceanic) to plates.
+ * The largest plate is oceanic. Among the plates smaller than the mean plate area,
+ * 0 to MAX_SMALL_OCEANIC_PLATES (random) with the highest divergent edge ratio are oceanic.
+ * All other plates are continental.
  * @param tectonicSystem The tectonic system to categorize
- * @param continentalRatio Target ratio of continental area (default 0.3 = 30%)
  */
-function categorizePlates(tectonicSystem: TectonicSystem, continentalRatio: number = 0.4): void {
-  // Compute total area
+function categorizePlates(tectonicSystem: TectonicSystem): void {
+  const plates = Array.from(tectonicSystem.plates);
+  const largestPlate = plates.reduce((best, plate) => plate.area > best.area ? plate : best);
+  const meanArea = plates.reduce((sum, plate) => sum + plate.area, 0) / plates.length;
+
+  const smallPlates = plates
+    .filter(plate => plate !== largestPlate && plate.area < meanArea)
+    .map(plate => ({ plate, divergentRatio: computePlateDivergentRatio(plate, tectonicSystem) }))
+    .sort((a, b) => b.divergentRatio - a.divergentRatio);
+
+  const numSmallOceanic = Math.floor(Math.random() * (MAX_SMALL_OCEANIC_PLATES + 1));
+  const oceanicPlates = new Set<Plate>([largestPlate]);
+  for (const { plate } of smallPlates.slice(0, numSmallOceanic)) {
+    oceanicPlates.add(plate);
+  }
+
+  let oceanicArea = 0;
   let totalArea = 0;
-  for (const plate of tectonicSystem.plates) {
+  for (const plate of plates) {
+    plate.category = oceanicPlates.has(plate) ? PlateCategory.OCEANIC : PlateCategory.CONTINENTAL;
     totalArea += plate.area;
-  }
-
-  const targetContinentalArea = totalArea * continentalRatio;
-
-  // Compute divergent ratio for each plate and sort ascending
-  // Plates with fewer divergent edges are processed first (more likely continental)
-  const platesWithRatio = Array.from(tectonicSystem.plates).map(plate => ({
-    plate,
-    divergentRatio: computePlateDivergentRatio(plate, tectonicSystem)
-  }));
-
-  // Sort by divergent ratio ascending, with random tiebreaker for variety
-  platesWithRatio.sort((a, b) => {
-    const diff = a.divergentRatio - b.divergentRatio;
-    if (Math.abs(diff) < 0.001) {
-      return Math.random() - 0.5; // Random tiebreaker
-    }
-    return diff;
-  });
-
-  // Greedy assignment: for each plate, check if adding it to continental
-  // brings us closer to the target area ratio
-  let continentalArea = 0;
-  for (const { plate } of platesWithRatio) {
-    const distanceWithout = Math.abs(targetContinentalArea - continentalArea);
-    const distanceWith = Math.abs(targetContinentalArea - (continentalArea + plate.area));
-
-    if (distanceWith <= distanceWithout) {
-      plate.category = PlateCategory.CONTINENTAL;
-      continentalArea += plate.area;
-    } else {
-      plate.category = PlateCategory.OCEANIC;
+    if (oceanicPlates.has(plate)) {
+      oceanicArea += plate.area;
     }
   }
 
-  const actualRatio = continentalArea / totalArea;
-  console.log(`Plate categorization: target=${(continentalRatio * 100).toFixed(1)}%, actual=${(actualRatio * 100).toFixed(1)}%`);
+  console.log(`Plate categorization: ${oceanicPlates.size} oceanic plates, oceanic area=${(oceanicArea / totalArea * 100).toFixed(1)}%`);
 }
 
 export { buildTectonicSystem, computeTectonicMotion, computeNetRotation, computePlateBoundaries, caracterizePlateBoundaries, computeBoundaryDominance, logTileTransferEligibility, categorizePlates, assignGeologicalTypes, createMicroplates };

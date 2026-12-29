@@ -101,9 +101,12 @@ function buildAllTiles(halfedgeGraph: HalfedgeGraph): Map<Halfedge, Tile> {
  * @param system The tectonic system to add plates to
  * @param seeds Array of seed tiles, one for each plate
  * @param edge2TileMap Map from halfedges to tiles (built by buildAllTiles)
+ * @param targetAreas Optional target area of each plate (same order as seeds, any unit).
+ *   When given, each round grows the plates furthest below their target (grown area / target).
+ *   Otherwise, each round grows the plates with the highest ratio of unclaimed border tiles.
  * @returns Array of created plates
  */
-function floodFill(system: TectonicSystem, seeds: Tile[], edge2TileMap: Map<Halfedge, Tile>): Plate[] {
+function floodFill(system: TectonicSystem, seeds: Tile[], edge2TileMap: Map<Halfedge, Tile>, targetAreas?: number[]): Plate[] {
   // Track which tiles have been claimed
   const claimedTiles = new Set<Tile>();
 
@@ -130,17 +133,28 @@ function floodFill(system: TectonicSystem, seeds: Tile[], edge2TileMap: Map<Half
     plateUnclaimedBorderTilesMap.set(plate.id, unclaimedBorderTiles);
   }
 
+  // Grown area and target area of each plate
+  const grownArea = new Map<number, number>();
+  const targetArea = new Map<number, number>();
+  plates.forEach((plate, i) => {
+    grownArea.set(plate.id, seeds[i].area);
+    targetArea.set(plate.id, targetAreas ? targetAreas[i] : 1);
+  });
+
+  // Priority of a plate to grow this round: higher grows first
+  const growthPriority = (plate: Plate): number => {
+    if (targetAreas) {
+      return -grownArea.get(plate.id)! / targetArea.get(plate.id)!;
+    }
+    const unclaimedSize = plateUnclaimedBorderTilesMap.get(plate.id)?.size || 0;
+    return unclaimedSize / plate.tiles.size;
+  };
+
   const kPlates = Math.ceil(plates.length / 3);
   do {
-    // Order plates by decreasing ratio of unclaimed border tiles
-    // -> select the top-k plates
-    const sortedPlates = plates.sort((a, b) => {
-      const aUnclaimedSize = plateUnclaimedBorderTilesMap.get(a.id)?.size || 0;
-      const bUnclaimedSize = plateUnclaimedBorderTilesMap.get(b.id)?.size || 0;
-      const aRatio = aUnclaimedSize / a.tiles.size;
-      const bRatio = bUnclaimedSize / b.tiles.size;
-      return bRatio - aRatio;
-    });
+    // Among plates that can still grow, select the top-k by growth priority
+    const growablePlates = plates.filter(plate => (plateUnclaimedBorderTilesMap.get(plate.id)?.size || 0) > 0);
+    const sortedPlates = growablePlates.sort((a, b) => growthPriority(b) - growthPriority(a));
     const topkPlates = sortedPlates.slice(0, kPlates);
 
     for (const plate of topkPlates) {
@@ -174,6 +188,7 @@ function floodFill(system: TectonicSystem, seeds: Tile[], edge2TileMap: Map<Half
 
       // Remove this tile from unclaimed set
       unclaimedBorderTiles.delete(targetTile);
+      grownArea.set(plate.id, grownArea.get(plate.id)! + targetTile.area);
 
       // Add neighboring unclaimed tiles to the border set
       for (const he of targetTile.loop()) {

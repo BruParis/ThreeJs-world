@@ -5,6 +5,8 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { Tile, Plate, PlateBoundary, BoundaryType, BoundaryEdge, TectonicSystem, ConvergentDominance, TransformSlide } from '../tectonics/data/Plate';
 import { BOUNDARY_COLORS } from './BoundaryColors';
 import { kmToDistance } from '../../../shared/world/World';
+import { TileQuadTree } from '../tectonics/TileQuadTree';
+import { setLineSegmentsAlphas } from './LineVertexAlpha';
 
 
 function makeLineSegments2FromTile(tile: Tile, lines: LineSegments2): void {
@@ -121,55 +123,111 @@ function makeLineSegments2FromBoundary(boundary: PlateBoundary, lines: LineSegme
   lines.computeLineDistances();
 }
 
-function makeLineSegments2ForTileMotionVec(tectonicSystem: TectonicSystem, lines: LineSegments2): void {
+/** Spacing between motion arrows (km) */
+const MOTION_ARROW_SPACING_KM = 400;
+/** Maximal arrow length, as a fraction of the average tile width */
+const MOTION_ARROW_LENGTH_FRACTION = 0.4;
+/** Length of the arrow head strokes, as a fraction of the maximal arrow length */
+const MOTION_ARROW_HEAD_FRACTION = 0.27;
+/** Number of segments of the arrow shaft */
+const MOTION_ARROW_SEGMENTS = 4;
+/** Radial lift of the arrows above the unit sphere */
+const MOTION_ARROW_LIFT = 1.002;
+/** Color of the motion arrows */
+const MOTION_ARROW_COLOR: [number, number, number] = [1.0, 0.1, 0.1];
+
+/** Points of a Fibonacci sphere (unit radius) */
+function _fibonacciSpherePoints(count: number): THREE.Vector3[] {
+  const points: THREE.Vector3[] = [];
+  const goldenAngle = Math.PI * (3 - Math.sqrt(5));
+  for (let i = 0; i < count; i++) {
+    const y = 1 - (2 * (i + 0.5)) / count;
+    const r = Math.sqrt(1 - y * y);
+    const phi = i * goldenAngle;
+    points.push(new THREE.Vector3(r * Math.cos(phi), y, r * Math.sin(phi)));
+  }
+  return points;
+}
+
+function _closestTile(point: THREE.Vector3, tiles: Tile[]): Tile | null {
+  let best: Tile | null = null;
+  let bestDist = Infinity;
+  for (const tile of tiles) {
+    const d = point.distanceToSquared(tile.centroid);
+    if (d < bestDist) {
+      bestDist = d;
+      best = tile;
+    }
+  }
+  return best;
+}
+
+/**
+ * Draws motion arrows on points spaced MOTION_ARROW_SPACING_KM apart over the sphere.
+ * Each arrow follows the surface along the motion direction of the tile under its point.
+ * The maximal arrow length is MOTION_ARROW_LENGTH_FRACTION of the average tile width,
+ * sqrt(sphere area / tile count).
+ * With t = speed / speed of the fastest arrow, the arrow length is t * maximal length
+ * and its opacity is t.
+ */
+function makeLineSegments2ForTileMotionVec(tectonicSystem: TectonicSystem, tileQuadTree: TileQuadTree, lines: LineSegments2): void {
   const positions = new Array<number>();
   const colors = new Array<number>();
+  const alphas = new Array<number>();
 
-  const moveColor = [1.0, 0.1, 0.1];
-
-  const scaleFactor = 0.1;
-  const arrowHeadSize = 0.005;
-
+  let tileCount = 0;
   for (const plate of tectonicSystem.plates) {
-    for (const tile of plate.tiles) {
-      const tileCentroid = tile.centroid;
-      const originPos = tileCentroid.clone();
+    tileCount += plate.tiles.size;
+  }
 
-      const moveVector = tile.motionVec.clone().multiplyScalar(scaleFactor);
+  const spacing = kmToDistance(MOTION_ARROW_SPACING_KM);
+  const arrowAngle = MOTION_ARROW_LENGTH_FRACTION * Math.sqrt((4 * Math.PI) / tileCount);
+  const headAngle = MOTION_ARROW_HEAD_FRACTION * arrowAngle;
+  const count = Math.round((4 * Math.PI) / (spacing * spacing));
 
-      const vStart = originPos.clone();
-      const vEnd = originPos.clone().add(moveVector);
+  // Sample the motion of the tile under each point
+  const samples: { point: THREE.Vector3; motion: THREE.Vector3 }[] = [];
+  let maxSpeed = 0;
+  for (const point of _fibonacciSpherePoints(count)) {
+    const tile = _closestTile(point, tileQuadTree.queryPoint(point));
+    if (!tile) {
+      continue;
+    }
+    const motion = tile.motionVec.clone().projectOnPlane(point);
+    samples.push({ point, motion });
+    maxSpeed = Math.max(maxSpeed, motion.length());
+  }
 
-      positions.push(vStart.x, vStart.y, vStart.z);
-      positions.push(vEnd.x, vEnd.y, vEnd.z);
+  for (const { point, motion } of samples) {
+    const speed = motion.length();
+    if (speed < 1e-12) {
+      continue;
+    }
+    const t = maxSpeed > 0 ? speed / maxSpeed : 0;
+    const color = MOTION_ARROW_COLOR;
 
-      // Make a small arrow head
-      const moveDir = moveVector.clone().normalize();
-      const arrowBase = vEnd.clone().sub(moveDir.clone().multiplyScalar(arrowHeadSize));
-      const orthogonalVec1 = new THREE.Vector3().crossVectors(moveDir, new THREE.Vector3(0, 1, 0));
-      if (orthogonalVec1.length() < 0.001) {
-        orthogonalVec1.crossVectors(moveDir, new THREE.Vector3(1, 0, 0));
-      }
-      orthogonalVec1.normalize().multiplyScalar(arrowHeadSize * 0.5);
-      const orthogonalVec2 = new THREE.Vector3().crossVectors(moveDir, orthogonalVec1).normalize().multiplyScalar(arrowHeadSize * 0.5);
-      const arrowPoint1 = arrowBase.clone().add(orthogonalVec1);
-      const arrowPoint2 = arrowBase.clone().sub(orthogonalVec1);
-      const arrowPoint3 = arrowBase.clone().add(orthogonalVec2);
-      positions.push(vEnd.x, vEnd.y, vEnd.z);
-      positions.push(arrowPoint1.x, arrowPoint1.y, arrowPoint1.z);
-      positions.push(vEnd.x, vEnd.y, vEnd.z);
-      positions.push(arrowPoint2.x, arrowPoint2.y, arrowPoint2.z);
-      positions.push(vEnd.x, vEnd.y, vEnd.z);
-      positions.push(arrowPoint3.x, arrowPoint3.y, arrowPoint3.z);
+    // Shaft: great-circle arc from the point along the motion direction
+    const axis = new THREE.Vector3().crossVectors(point, motion).normalize();
+    let prev = point.clone();
+    for (let s = 1; s <= MOTION_ARROW_SEGMENTS; s++) {
+      const next = point.clone().applyAxisAngle(axis, (t * arrowAngle * s) / MOTION_ARROW_SEGMENTS);
+      positions.push(prev.x * MOTION_ARROW_LIFT, prev.y * MOTION_ARROW_LIFT, prev.z * MOTION_ARROW_LIFT);
+      positions.push(next.x * MOTION_ARROW_LIFT, next.y * MOTION_ARROW_LIFT, next.z * MOTION_ARROW_LIFT);
+      colors.push(...color, ...color);
+      alphas.push(t, t);
+      prev = next;
+    }
 
-      colors.push(moveColor[0], moveColor[1], moveColor[2]);
-      colors.push(moveColor[0], moveColor[1], moveColor[2]);
-      colors.push(moveColor[0], moveColor[1], moveColor[2]);
-      colors.push(moveColor[0], moveColor[1], moveColor[2]);
-      colors.push(moveColor[0], moveColor[1], moveColor[2]);
-      colors.push(moveColor[0], moveColor[1], moveColor[2]);
-      colors.push(moveColor[0], moveColor[1], moveColor[2]);
-      colors.push(moveColor[0], moveColor[1], moveColor[2]);
+    // Head: two strokes from the tip, backward and to each side, in the tangent plane
+    const tip = prev;
+    const forward = new THREE.Vector3().crossVectors(axis, tip).normalize();
+    for (const side of [1, -1]) {
+      const back = forward.clone().multiplyScalar(-0.8).addScaledVector(axis, 0.6 * side);
+      const end = tip.clone().addScaledVector(back, t * headAngle).normalize();
+      positions.push(tip.x * MOTION_ARROW_LIFT, tip.y * MOTION_ARROW_LIFT, tip.z * MOTION_ARROW_LIFT);
+      positions.push(end.x * MOTION_ARROW_LIFT, end.y * MOTION_ARROW_LIFT, end.z * MOTION_ARROW_LIFT);
+      colors.push(...color, ...color);
+      alphas.push(t, t);
     }
   }
 
@@ -177,6 +235,7 @@ function makeLineSegments2ForTileMotionVec(tectonicSystem: TectonicSystem, lines
   lines.geometry = new LineSegmentsGeometry();
   lines.geometry.setPositions(positions);
   lines.geometry.setColors(colors);
+  setLineSegmentsAlphas(lines.geometry, alphas);
   lines.computeLineDistances();
 }
 

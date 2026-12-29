@@ -42,6 +42,9 @@ export class TectonicManager {
   private climateDisplayEnabled: boolean = false;
   private recomputeOrogenyMode: boolean = false;
 
+  /** Target fraction of the planet area covered by oceanic crust */
+  private oceanAreaFraction: number = 0.65;
+
   // Callback for when noise display should be checked
   private checkNoiseDisplayEnabled: (() => boolean) | null = null;
   private applyNoiseColors: (() => void) | null = null;
@@ -144,7 +147,16 @@ export class TectonicManager {
     this.onPlatesChanged = callback;
   }
 
-  public rebuildTectonicPlates(numPlates: number = 25): void {
+  public getOceanAreaFraction(): number {
+    return this.oceanAreaFraction;
+  }
+
+  /** Sets the target oceanic area fraction, used by the next rebuild. */
+  public setOceanAreaFraction(fraction: number): void {
+    this.oceanAreaFraction = fraction;
+  }
+
+  public rebuildTectonicPlates(numPlates: number = 15): void {
     const dualMesh = this.visualizationManager.getDualMesh();
     const icoHalfedgeDualGraph = this.visualizationManager.getIcoHalfedgeDualGraph();
 
@@ -185,7 +197,7 @@ export class TectonicManager {
     createMicroplates(this.tectonicSystem);
 
     // Assign geological types to tiles (orogeny at convergent boundaries)
-    assignGeologicalTypes(this.tectonicSystem);
+    assignGeologicalTypes(this.tectonicSystem, this.oceanAreaFraction);
 
     // Build spatial index: maps quadtree cells → tiles for fast point/patch queries
     const degree = this.visualizationManager.getIcoParams().degree;
@@ -680,7 +692,7 @@ export class TectonicManager {
    * Call this when the Motion Vectors checkbox is enabled.
    */
   public computeMotionVecLines(): void {
-    if (!this.tectonicSystem) {
+    if (!this.tectonicSystem || !this.tileQuadTree) {
       return;
     }
 
@@ -697,7 +709,7 @@ export class TectonicManager {
       scene.remove(motionVecLines);
     }
 
-    makeLineSegments2ForTileMotionVec(this.tectonicSystem, motionVecLines);
+    makeLineSegments2ForTileMotionVec(this.tectonicSystem, this.tileQuadTree, motionVecLines);
 
     if (rotation) {
       motionVecLines.rotation.copy(rotation);

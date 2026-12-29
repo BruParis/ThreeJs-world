@@ -75,6 +75,18 @@ export class GUIManager {
       label: 'Subdivision', min: MIN_DEGREE, max: MAX_DEGREE, step: 1,
     }).on('change', ({ value }) => onDegreeChange(value));
 
+    const oceanState = { fraction: this.tectonicManager.getOceanAreaFraction() };
+    const onOceanChange = debounce(() => {
+      this.tectonicManager.rebuildTectonicPlates();
+      this.updateNetRotationDisplay();
+    }, 300);
+    this.pane.addBinding(oceanState, 'fraction', {
+      label: 'Ocean area', min: 0.3, max: 0.9, step: 0.05,
+    }).on('change', ({ value }) => {
+      this.tectonicManager.setOceanAreaFraction(value);
+      onOceanChange();
+    });
+
     const selectionState = { selectionMode: this.interactionHandler.getSelectionMode() };
     this.pane.addBinding(selectionState, 'selectionMode', { label: 'Selection' })
       .on('change', ({ value }) => this.interactionHandler.setSelectionMode(value));

@@ -24,16 +24,16 @@ import { assignTransformGeology } from './TransformGeology';
  * 3. Igneous provinces (LIPs) - blocks oceanic crust propagation
  * 4. Oceanic crust at:
  *    - All oceanic plate tiles
- *    - Oceanic/continental divergent boundaries (propagates into continental)
- *    - Intra-continental divergent boundaries connecting to oceanic plates
+ *    - Spreading from every divergent boundary until the oceanic area reaches oceanAreaFraction
  * 5. Transform boundary geology (pull-apart basins at releasing bends)
  * 6. Foreland basins behind orogeny at convergent boundaries
  * 7. Rift basins at continental/continental divergent boundaries
  * 8. Ancient orogeny zones (remnants of former mountain belts)
  * 9. Shield zones (ancient cratonic cores)
  * 10. Intracratonic basins within shield/platform regions
+ * @param oceanAreaFraction Target fraction of the planet area covered by oceanic crust
  */
-function assignGeologicalTypes(tectonicSystem: TectonicSystem): void {
+function assignGeologicalTypes(tectonicSystem: TectonicSystem, oceanAreaFraction: number): void {
   // Reset all tiles
   for (const plate of tectonicSystem.plates) {
     for (const tile of plate.tiles) {
@@ -52,9 +52,9 @@ function assignGeologicalTypes(tectonicSystem: TectonicSystem): void {
   // Assign igneous provinces (LIPs) - must be before oceanic crust so propagation stops at LIPs
   assignIgneousProvinces(tectonicSystem);
 
-  // Assign oceanic crust at oceanic/continental divergent boundaries
+  // Assign oceanic crust on oceanic plates and spreading from divergent boundaries
   // Propagation stops when meeting igneous provinces or other assigned types
-  assignOceanicCrustType(tectonicSystem);
+  assignOceanicCrustType(tectonicSystem, oceanAreaFraction);
 
   // Assign transform boundary geology (pull-apart basins at releasing bends)
   assignTransformGeology(tectonicSystem);
