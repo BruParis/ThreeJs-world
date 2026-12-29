@@ -4,8 +4,8 @@ import { computeNetRotation, recomputeAllTileMotionVectors } from '../dynamics/d
 
 /** Range of the rotation speed shared by the plates of a continent */
 const CONTINENT_ROTATION_SPEED_RANGE: [number, number] = [1.0, 2.0];
-/** Random perturbation of each plate rotation, as a fraction of its continent rotation speed */
-const CONTINENT_ROTATION_PERTURBATION = 0.1;
+/** Weight of each plate's own rotation (from computeTectonicDynamics) added to its continent rotation */
+const PLATE_OWN_ROTATION_WEIGHT = 0.6;
 
 /**
  * Continental plates grouped by continental super-plate (Plate.continentGroup, set by buildTectonicSystem).
@@ -43,7 +43,8 @@ function _setRotation(plate: Plate, rotation: THREE.Vector3): void {
  * move apart from each other.
  * C = area-weighted centroid of all continental plates, g = centroid of a continent.
  * Each continent rotates about the pole normalize(C x g), so it moves away from C; each of
- * its plates gets that rotation plus a random perturbation. Oceanic plates keep their motion.
+ * its plates gets that rotation plus PLATE_OWN_ROTATION_WEIGHT x its own rotation.
+ * Oceanic plates keep their motion.
  * A common rotation is then removed from all plates so that the net rotation is zero.
  * With a single continent, the motions are left unchanged.
  * Recomputes the tile motion vectors.
@@ -68,10 +69,8 @@ function applyContinentalBreakup(tectonicSystem: TectonicSystem): void {
     const groupRotation = pole.normalize().multiplyScalar(speed);
 
     for (const plate of group) {
-      const perturbation = new THREE.Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
-        .normalize()
-        .multiplyScalar(CONTINENT_ROTATION_PERTURBATION * speed * Math.random());
-      _setRotation(plate, groupRotation.clone().add(perturbation));
+      const ownRotation = plate.rotationAxis.clone().multiplyScalar(plate.rotationSpeed);
+      _setRotation(plate, groupRotation.clone().addScaledVector(ownRotation, PLATE_OWN_ROTATION_WEIGHT));
     }
   }
 
