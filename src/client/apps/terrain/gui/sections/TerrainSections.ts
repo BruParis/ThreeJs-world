@@ -37,23 +37,20 @@ export function addScaleSection(folder: FolderApi, ctx: GUIContext): void {
   const { P, terrain, upd } = ctx;
 
   const scaleParams = {
-    kmPerUnit:    P.kmPerUnit,
     amplitudeKm:  P.elevationAmplitudeKm,
     exaggeration: P.elevationDisplayScale,
     bandLimit:    P.bandLimit,
-    size:         P.patchSize,
+    sizeKm:       P.patchSizeKm,
     lat:          P.anchorLatDeg,
     lon:          P.anchorLonDeg,
   };
 
-  folder.addBinding(scaleParams, 'kmPerUnit', { label: 'km / unit', min: 1, max: 1000, step: 1 })
-    .on('change', ({ value }) => { P.kmPerUnit = value; ctx.refreshScale(); upd.elevation(); });
   folder.addBinding(scaleParams, 'amplitudeKm', { label: 'Relief (km)', min: 0.5, max: 30, step: 0.5 })
     .on('change', ({ value }) => { P.elevationAmplitudeKm = value; ctx.refreshScale(); upd.display(); upd.elevation(); });
   folder.addBinding(scaleParams, 'exaggeration', { label: 'Exaggeration', min: 1, max: 30, step: 0.5 })
     .on('change', ({ value }) => { P.elevationDisplayScale = value; ctx.refreshScale(); upd.display(); });
-  folder.addBinding(scaleParams, 'size', { label: 'Patch (units)', min: 0.5, max: 8.0, step: 0.5 })
-    .on('change', ({ value }) => { P.patchSize = value; ctx.refreshScale(); upd.elevation(); upd.bump(); });
+  folder.addBinding(scaleParams, 'sizeKm', { label: 'Patch (km)', min: 50, max: 800, step: 10 })
+    .on('change', ({ value }) => { P.patchSize = value / P.kmPerUnit; ctx.refreshScale(); upd.elevation(); upd.bump(); });
   folder.addBinding(scaleParams, 'bandLimit', { label: 'Band-limit' })
     .on('change', ({ value }) => { P.bandLimit = value; upd.elevation(); upd.bump(); P.notify('detail'); });
 
