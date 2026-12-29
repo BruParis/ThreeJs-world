@@ -35,6 +35,7 @@ import { BIOME_EDGE_NOISE_KM_RANGE, BIOME_TRANSITION_KM_RANGE } from '../../../s
 import { WORLD_RADIUS_KM } from '../../../shared/world/World';
 import { TileQuadTree } from '../tectonics/TileQuadTree';
 import { GeologicalIntensity, GeologicalType, Tile, TectonicSystem } from '../tectonics/data/Plate';
+import { isSeaTile } from '../tectonics/simulation/GeologyUtils';
 
 /** Upper bound on the neighbour rings added around a patch. */
 const MAX_RINGS = 6;
@@ -52,6 +53,7 @@ export const GEOLOGY_BIOMES: Record<GeologicalType, number> = {
   [GeologicalType.EXTENDED_CRUST]:   BIOME_EXTENDED_CRUST,
   [GeologicalType.IGNEOUS_PROVINCE]: BIOME_IGNEOUS_PROVINCE,
   [GeologicalType.OCEANIC_CRUST]:    BIOME_OCEAN,
+  [GeologicalType.ISLAND_ARC]:       BIOME_OCEAN,
 };
 
 /** Biome of an orogen tile, by the intensity assigned to it. */
@@ -64,9 +66,13 @@ export const OROGEN_BIOMES: Record<GeologicalIntensity, number> = {
   [GeologicalIntensity.VERY_HIGH]: BIOME_OROGEN_VERY_HIGH,
 };
 
-/** Biome of a tile: its geological type (only oceanic crust is ocean). */
+/**
+ * Biome of a tile: its geological type. Ocean: oceanic crust and island arcs, except the
+ * VERY_HIGH island arc tiles, which are islands (see isSeaTile).
+ */
 export function tileBiome(tile: Tile): number {
   if (tile.geologicalType === GeologicalType.OROGEN) return OROGEN_BIOMES[tile.geologicalIntensity];
+  if (tile.geologicalType === GeologicalType.ISLAND_ARC && !isSeaTile(tile)) return BIOME_OROGEN_HIGH;
   return GEOLOGY_BIOMES[tile.geologicalType];
 }
 

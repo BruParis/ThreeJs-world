@@ -391,6 +391,10 @@ function splitPlateFromTile(tectonicSystem: TectonicSystem, bridgeTile: Tile): v
 
   // Perform flood fill with the first 2 seed tiles (split into 2 plates)
   const newPlates = floodFill(tectonicSystem, seeds.slice(0, 2), plateTileEdge2TileMap);
+  for (const plate of newPlates) {
+    plate.category = currentPlate.category;
+    plate.continentGroup = currentPlate.continentGroup;
+  }
   newPlates.forEach(plate => tectonicSystem.plates.add(plate));
 
   tectonicSystem.update();

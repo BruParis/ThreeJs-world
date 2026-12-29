@@ -1,6 +1,6 @@
 import { Tile, Plate, PlateCategory, BoundaryType, GeologicalType, GeologicalIntensity, TectonicSystem, PlateBoundary, BoundaryEdge } from '../data/Plate';
 import { kmToDistance } from '../../../../shared/world/World';
-import { getMotionDecile, getAreaDecile, getNeighborTilesInPlate, getUnassignedTiles } from './GeologyUtils';
+import { getMotionDecile, getAreaDecile, getNeighborTilesInPlate, getUnassignedTiles, hasOceanicCrust } from './GeologyUtils';
 import { PerlinNoise3D } from '@core/noise/PerlinNoise';
 
 // ============================================================================
@@ -142,21 +142,35 @@ function computeBoundaryIntensityScore(
 }
 
 /**
- * Determines the orogeny expansion category and maximum distance for a boundary.
+ * Crust on the two sides of a convergent boundary edge.
+ */
+enum CrustCollision {
+  CONTINENTAL_CONTINENTAL = 'CONTINENTAL_CONTINENTAL',
+  OCEANIC_CONTINENTAL = 'OCEANIC_CONTINENTAL',
+  OCEANIC_OCEANIC = 'OCEANIC_OCEANIC',
+}
+
+function crustCollision(tileA: Tile, tileB: Tile): CrustCollision {
+  const oceanicA = hasOceanicCrust(tileA);
+  const oceanicB = hasOceanicCrust(tileB);
+  if (oceanicA && oceanicB) {
+    return CrustCollision.OCEANIC_OCEANIC;
+  }
+  if (oceanicA || oceanicB) {
+    return CrustCollision.OCEANIC_CONTINENTAL;
+  }
+  return CrustCollision.CONTINENTAL_CONTINENTAL;
+}
+
+/**
+ * Determines the orogeny expansion category and maximum distance for the edges of a boundary
+ * with the given crust collision.
  */
 function categorizeBoundaryOrogeny(
   boundary: PlateBoundary,
-  tectonicSystem: TectonicSystem
+  tectonicSystem: TectonicSystem,
+  collision: CrustCollision
 ): BoundaryOrogenyConfig {
-  const plateA = boundary.plateA;
-  const plateB = boundary.plateB;
-
-  const plateAisContinental = plateA.category === PlateCategory.CONTINENTAL;
-  const plateBisContinental = plateB.category === PlateCategory.CONTINENTAL;
-
-  const bothContinental = plateAisContinental && plateBisContinental;
-  const bothOceanic = !plateAisContinental && !plateBisContinental;
-
   // Compute intensity score
   const intensityScore = computeBoundaryIntensityScore(boundary, tectonicSystem);
   const isIntensive = intensityScore >= INTENSIVE_THRESHOLD;
@@ -165,7 +179,7 @@ function categorizeBoundaryOrogeny(
   let category: OrogenyExpansionCategory;
   let expansionRange: [number, number];
 
-  if (bothContinental) {
+  if (collision === CrustCollision.CONTINENTAL_CONTINENTAL) {
     if (isIntensive) {
       category = OrogenyExpansionCategory.CONTINENTAL_CONTINENTAL_INTENSIVE;
       expansionRange = OROGENY_EXPANSION_KM.CONTINENTAL_CONTINENTAL_INTENSIVE;
@@ -173,11 +187,10 @@ function categorizeBoundaryOrogeny(
       category = OrogenyExpansionCategory.CONTINENTAL_CONTINENTAL_SLOW;
       expansionRange = OROGENY_EXPANSION_KM.CONTINENTAL_CONTINENTAL_SLOW;
     }
-  } else if (bothOceanic) {
+  } else if (collision === CrustCollision.OCEANIC_OCEANIC) {
     category = OrogenyExpansionCategory.OCEANIC_OCEANIC;
     expansionRange = OROGENY_EXPANSION_KM.OCEANIC_OCEANIC;
   } else {
-    // Mixed: Oceanic-Continental
     if (isIntensive) {
       category = OrogenyExpansionCategory.OCEANIC_CONTINENTAL_INTENSIVE;
       expansionRange = OROGENY_EXPANSION_KM.OCEANIC_CONTINENTAL_INTENSIVE;
@@ -220,29 +233,9 @@ interface OrogenyCandidate {
  */
 interface BoundarySegmentInfo {
   boundaryTiles: Set<Tile>;      // Tiles directly on the boundary
-  targetPlate: Plate;            // The continental plate to expand into
+  targetPlate: Plate;            // The plate to expand into
   maxExpansionDistance: number;  // Max expansion distance for this segment
-}
-
-/**
- * Gets the tile on the specified target plate's side of a boundary edge.
- */
-function getTileFromEdge(
-  boundaryEdge: BoundaryEdge,
-  targetPlate: Plate,
-  tectonicSystem: TectonicSystem
-): Tile | null {
-  const tile = tectonicSystem.edge2TileMap.get(boundaryEdge.halfedge);
-  if (tile && tile.plate === targetPlate) {
-    return tile;
-  }
-
-  const twinTile = tectonicSystem.edge2TileMap.get(boundaryEdge.halfedge.twin);
-  if (twinTile && twinTile.plate === targetPlate) {
-    return twinTile;
-  }
-
-  return null;
+  islandArc: boolean;            // ISLAND_ARC on oceanic crust, else OROGEN outside oceanic crust
 }
 
 /**
@@ -292,7 +285,8 @@ function collectOrogenyCandidates(
   boundaryTiles: Set<Tile>,
   targetPlate: Plate,
   tileMaxDistances: Map<Tile, number>,
-  tectonicSystem: TectonicSystem
+  tectonicSystem: TectonicSystem,
+  islandArc: boolean
 ): OrogenyCandidate[] {
   const candidates: OrogenyCandidate[] = [];
   const visited = new Set<Tile>();
@@ -328,7 +322,7 @@ function collectOrogenyCandidates(
       const neighbors = getNeighborTilesInPlate(currentTile, tectonicSystem);
 
       for (const neighbor of neighbors) {
-        if (visited.has(neighbor)) continue;
+        if (visited.has(neighbor) || hasOceanicCrust(neighbor) !== islandArc) continue;
 
         // Calculate distance from current tile to neighbor
         const stepDistance = currentTile.centroid.distanceTo(neighbor.centroid);
@@ -449,7 +443,7 @@ function mapNoiseToIntensity(normalizedValue: number): GeologicalIntensity | nul
  * Assigns orogeny intensity to candidates based on their normalized noise values.
  * Uses cumulative distribution to assign intensity levels.
  */
-function assignOrogenyIntensityToCandidates(candidates: OrogenyCandidate[]): void {
+function assignOrogenyIntensityToCandidates(candidates: OrogenyCandidate[], type: GeologicalType): void {
   if (candidates.length === 0) return;
 
   // Sort candidates by dampened noise value (ascending)
@@ -466,7 +460,7 @@ function assignOrogenyIntensityToCandidates(candidates: OrogenyCandidate[]): voi
     const intensity = mapNoiseToIntensity(cumulativeSum);
 
     if (intensity !== null) {
-      candidate.tile.geologicalType = GeologicalType.OROGEN;
+      candidate.tile.geologicalType = type;
       candidate.tile.geologicalIntensity = intensity;
     }
     // If intensity is null, tile remains unassigned (UNKNOWN)
@@ -475,118 +469,82 @@ function assignOrogenyIntensityToCandidates(candidates: OrogenyCandidate[]): voi
 
 /**
  * Identifies boundary segments for orogeny processing.
- * Groups convergent boundary edges by the plates they affect.
- * Handles continental-continental, oceanic-continental, and oceanic-oceanic cases.
- *
- * For oceanic-oceanic: there's no dominant plate. Orogeny propagates randomly:
- * - 40% chance: both plates develop island arcs
- * - 30% chance: only plate A
- * - 30% chance: only plate B
- * The expansion width remains thin (OCEANIC_OCEANIC limits).
+ * Each convergent edge is classified by the crust of its two tiles:
+ * - Continental/continental: orogeny on both plates when their areas are similar
+ *   (ratio < SIMILAR_AREA_RATIO, half the expansion distance each), else on the larger plate only
+ * - Oceanic/continental: orogeny on the continental side
+ * - Oceanic/oceanic: island arc on the larger plate (the smaller one subducts)
+ * Returns one segment per collision case and target plate. Orogeny never enters oceanic crust;
+ * island arcs only cover oceanic crust.
  */
 function identifyOrogenyBoundarySegments(
   boundary: PlateBoundary,
   tectonicSystem: TectonicSystem
 ): BoundarySegmentInfo[] {
-  const plateA = boundary.plateA;
-  const plateB = boundary.plateB;
+  const { plateA, plateB } = boundary;
 
-  const plateAisContinental = plateA.category === PlateCategory.CONTINENTAL;
-  const plateBisContinental = plateB.category === PlateCategory.CONTINENTAL;
+  const continentalPairs: Tile[][] = [];
+  const subductionTiles = new Map<Plate, Set<Tile>>();
+  const overridingPlate = plateA.area >= plateB.area ? plateA : plateB;
+  const arcTiles = new Set<Tile>();
 
-  // Check if boundary has convergent edges
-  let hasConvergent = false;
   for (const bEdge of boundary.boundaryEdges) {
-    if (bEdge.refinedType === BoundaryType.CONVERGENT) {
-      hasConvergent = true;
-      break;
+    if (bEdge.refinedType !== BoundaryType.CONVERGENT) {
+      continue;
+    }
+    const tileA = tectonicSystem.edge2TileMap.get(bEdge.halfedge);
+    const tileB = tectonicSystem.edge2TileMap.get(bEdge.halfedge.twin);
+    if (!tileA || !tileB) {
+      continue;
+    }
+
+    const collision = crustCollision(tileA, tileB);
+    if (collision === CrustCollision.CONTINENTAL_CONTINENTAL) {
+      continentalPairs.push([tileA, tileB]);
+    } else if (collision === CrustCollision.OCEANIC_CONTINENTAL) {
+      const continentalTile = hasOceanicCrust(tileA) ? tileB : tileA;
+      if (!subductionTiles.has(continentalTile.plate)) {
+        subductionTiles.set(continentalTile.plate, new Set());
+      }
+      subductionTiles.get(continentalTile.plate)!.add(continentalTile);
+    } else {
+      arcTiles.add(tileA.plate === overridingPlate ? tileA : tileB);
     }
   }
-
-  if (!hasConvergent) {
-    return [];
-  }
-
-  // Get boundary configuration for max expansion distance
-  const boundaryConfig = categorizeBoundaryOrogeny(boundary, tectonicSystem);
 
   const segments: BoundarySegmentInfo[] = [];
 
-  // Determine target plates based on plate categories:
-  // - Continental-Continental: both plates (or larger only if asymmetric)
-  // - Oceanic-Continental: continental plate only
-  // - Oceanic-Oceanic: larger plate (overriding plate gets island arc)
-  const targetPlates: Plate[] = [];
-
-  const bothContinental = plateAisContinental && plateBisContinental;
-  const bothOceanic = !plateAisContinental && !plateBisContinental;
-
-  if (bothContinental) {
-    // Both continental: check if symmetric or asymmetric
+  if (continentalPairs.length > 0) {
+    const config = categorizeBoundaryOrogeny(boundary, tectonicSystem, CrustCollision.CONTINENTAL_CONTINENTAL);
     const largerPlate = plateA.area >= plateB.area ? plateA : plateB;
     const smallerPlate = plateA.area >= plateB.area ? plateB : plateA;
     const areaRatio = smallerPlate.area > 0 ? largerPlate.area / smallerPlate.area : Infinity;
+    const targetPlates = areaRatio < PROPAGATION_CONFIG.SIMILAR_AREA_RATIO ? [plateA, plateB] : [largerPlate];
+    const maxDist = targetPlates.length > 1 ? config.maxExpansionDistance * 0.5 : config.maxExpansionDistance;
 
-    if (areaRatio < PROPAGATION_CONFIG.SIMILAR_AREA_RATIO) {
-      // Similar size: both plates get orogeny (symmetric)
-      targetPlates.push(plateA, plateB);
-    } else {
-      // Asymmetric: only larger plate gets orogeny
-      targetPlates.push(largerPlate);
+    for (const targetPlate of targetPlates) {
+      const boundaryTiles = new Set(continentalPairs.flat().filter(tile => tile.plate === targetPlate));
+      if (boundaryTiles.size > 0) {
+        segments.push({ boundaryTiles, targetPlate, maxExpansionDistance: maxDist, islandArc: false });
+      }
     }
-  } else if (bothOceanic) {
-    // Oceanic-Oceanic: no dominant plate, orogeny can propagate to both sides
-    // with randomness - sometimes both, sometimes just one plate
-    // This creates island arcs on either or both sides
-    const random = Math.random();
-    if (random < 0.4) {
-      // 40% chance: both plates get island arcs
-      targetPlates.push(plateA, plateB);
-    } else if (random < 0.7) {
-      // 30% chance: only plate A
-      targetPlates.push(plateA);
-    } else {
-      // 30% chance: only plate B
-      targetPlates.push(plateB);
-    }
-  } else if (plateAisContinental) {
-    // Oceanic-Continental: continental plate gets orogeny
-    targetPlates.push(plateA);
-  } else {
-    // Oceanic-Continental: continental plate gets orogeny
-    targetPlates.push(plateB);
   }
 
-  // Create segment for each target plate
-  for (const targetPlate of targetPlates) {
-    const boundaryTiles = new Set<Tile>();
-
-    // Collect boundary tiles on the target plate from convergent edges
-    for (const bEdge of boundary.boundaryEdges) {
-      if (bEdge.refinedType !== BoundaryType.CONVERGENT) {
-        continue;
-      }
-
-      const tile = getTileFromEdge(bEdge, targetPlate, tectonicSystem);
-      if (tile) {
-        boundaryTiles.add(tile);
-      }
+  if (subductionTiles.size > 0) {
+    const config = categorizeBoundaryOrogeny(boundary, tectonicSystem, CrustCollision.OCEANIC_CONTINENTAL);
+    for (const [targetPlate, boundaryTiles] of subductionTiles) {
+      segments.push({ boundaryTiles, targetPlate, maxExpansionDistance: config.maxExpansionDistance, islandArc: false });
     }
+  }
 
-    if (boundaryTiles.size > 0) {
-      // For symmetric collisions (both continental or both oceanic with dual propagation),
-      // halve the expansion distance per plate
-      const isSymmetricCollision = (bothContinental || bothOceanic) && targetPlates.length > 1;
-      const maxDist = isSymmetricCollision
-        ? boundaryConfig.maxExpansionDistance * 0.5
-        : boundaryConfig.maxExpansionDistance;
-
-      segments.push({
-        boundaryTiles,
-        targetPlate,
-        maxExpansionDistance: maxDist,
-      });
-    }
+  if (arcTiles.size > 0) {
+    const config = categorizeBoundaryOrogeny(boundary, tectonicSystem, CrustCollision.OCEANIC_OCEANIC);
+    segments.push({
+      boundaryTiles: arcTiles,
+      targetPlate: overridingPlate,
+      maxExpansionDistance: config.maxExpansionDistance,
+      islandArc: true,
+    });
   }
 
   return segments;
@@ -613,7 +571,8 @@ function processOrogenySegmentWithNoise(
     segment.boundaryTiles,
     segment.targetPlate,
     tileMaxDistances,
-    tectonicSystem
+    tectonicSystem,
+    segment.islandArc
   );
 
   if (candidates.length === 0) {
@@ -628,12 +587,13 @@ function processOrogenySegmentWithNoise(
   normalizeCandidateNoiseValues(candidates);
 
   // Assign orogeny intensity based on normalized values
-  assignOrogenyIntensityToCandidates(candidates);
+  const type = segment.islandArc ? GeologicalType.ISLAND_ARC : GeologicalType.OROGEN;
+  assignOrogenyIntensityToCandidates(candidates, type);
 
   // Count assigned tiles
   let assignedCount = 0;
   for (const candidate of candidates) {
-    if (candidate.tile.geologicalType === GeologicalType.OROGEN) {
+    if (candidate.tile.geologicalType === type) {
       assignedCount++;
     }
   }
@@ -646,13 +606,13 @@ function processOrogenySegmentWithNoise(
 // ============================================================================
 
 /**
- * Assigns orogeny type to tiles at convergent boundaries involving continental plates.
+ * Assigns orogeny type to tiles at convergent boundaries with continental crust on at least one side.
  * Uses Perlin noise to determine intensity distribution with distance damping.
  *
  * Algorithm:
- * 1. For each boundary involving at least one continental plate
- * 2. Identify convergent edges and collect boundary tiles on continental side
- * 3. Expand into continental plate to collect candidate tiles within max distance
+ * 1. For each boundary, classify its convergent edges by crust (see identifyOrogenyBoundarySegments)
+ * 2. Collect boundary tiles on the plates that get orogeny
+ * 3. Expand into those plates (outside oceanic crust) to collect candidate tiles within max distance
  * 4. Sample Perlin noise for each candidate, dampened by distance to boundary
  * 5. Normalize all dampened values so they sum to 1
  * 6. Assign intensity based on cumulative position in the distribution
@@ -678,16 +638,21 @@ export function assignOrogenyType(tectonicSystem: TectonicSystem): void {
 
   // Log results
   const intensityCounts: Record<number, number> = {};
+  const arcCounts: Record<number, number> = {};
   for (const plate of tectonicSystem.plates) {
     for (const tile of plate.tiles) {
       if (tile.geologicalType === GeologicalType.OROGEN) {
         intensityCounts[tile.geologicalIntensity] = (intensityCounts[tile.geologicalIntensity] || 0) + 1;
+      } else if (tile.geologicalType === GeologicalType.ISLAND_ARC) {
+        arcCounts[tile.geologicalIntensity] = (arcCounts[tile.geologicalIntensity] || 0) + 1;
       }
     }
   }
 
   const total = Object.values(intensityCounts).reduce((a, b) => a + b, 0);
-  console.log(`Assigned OROGEN to ${total} tiles:`, intensityCounts);
+  const arcTotal = Object.values(arcCounts).reduce((a, b) => a + b, 0);
+  console.log(`Assigned OROGEN to ${total} tiles: ${JSON.stringify(intensityCounts)}`);
+  console.log(`Assigned ISLAND_ARC to ${arcTotal} tiles: ${JSON.stringify(arcCounts)}`);
 }
 
 /**

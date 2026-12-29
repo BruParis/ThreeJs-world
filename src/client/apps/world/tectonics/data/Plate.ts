@@ -152,6 +152,8 @@ export class Plate {
   category: PlateCategory;
   system: TectonicSystem;
   isMicroplate: boolean = false;
+  /** Index of the continental super-plate of a continental plate (-1: oceanic), set by buildTectonicSystem */
+  continentGroup: number = -1;
   centroid: THREE.Vector3;
   // Motion quantities units are irrelevant,
   // just use normalized magnitudes
@@ -325,6 +327,7 @@ export enum GeologicalType {
   IGNEOUS_PROVINCE = 'igneous_province',
   // Oceanic Types
   OCEANIC_CRUST = 'oceanic_crust',
+  ISLAND_ARC = 'island_arc',
 }
 
 export class BoundaryEdge {

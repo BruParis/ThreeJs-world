@@ -1,4 +1,21 @@
-import { Tile, Plate, TectonicSystem, GeologicalType } from '../data/Plate';
+import { Tile, Plate, TectonicSystem, GeologicalType, GeologicalIntensity } from '../data/Plate';
+
+/**
+ * True for tiles with oceanic crust: OCEANIC_CRUST and ISLAND_ARC.
+ */
+export function hasOceanicCrust(tile: Tile): boolean {
+  return tile.geologicalType === GeologicalType.OCEANIC_CRUST || tile.geologicalType === GeologicalType.ISLAND_ARC;
+}
+
+/**
+ * True for tiles under the sea: oceanic crust, except VERY_HIGH island arc tiles (islands).
+ */
+export function isSeaTile(tile: Tile): boolean {
+  if (tile.geologicalType === GeologicalType.ISLAND_ARC) {
+    return tile.geologicalIntensity !== GeologicalIntensity.VERY_HIGH;
+  }
+  return tile.geologicalType === GeologicalType.OCEANIC_CRUST;
+}
 
 // ============================================================================
 // Statistics Helper Functions

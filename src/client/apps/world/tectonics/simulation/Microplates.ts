@@ -412,6 +412,7 @@ function spawnMicroplate(
   // Create the new microplate (inherits CONTINENTAL category from original plate)
   const microplate = new Plate(tectonicSystem, seedTile, PlateCategory.CONTINENTAL);
   microplate.isMicroplate = true;
+  microplate.continentGroup = originalPlate.continentGroup;
 
   // Motion will be assigned later after all microplates are created
 

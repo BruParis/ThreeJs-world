@@ -16,6 +16,7 @@ export const GEOLOGICAL_TYPE_BASE_COLORS: Record<GeologicalType, [number, number
   [GeologicalType.EXTENDED_CRUST]: [0.6, 0.4, 0.6],    // Purple (rifted/thinned continental crust)
   [GeologicalType.IGNEOUS_PROVINCE]: [0.6, 0.2, 0.8],  // Purple (large igneous provinces / flood basalts)
   [GeologicalType.OCEANIC_CRUST]: [0.1, 0.2, 0.6],     // Blue (oceanic floor)
+  [GeologicalType.ISLAND_ARC]: [0.95, 0.35, 0.25],     // Red-orange (volcanic arcs on oceanic crust)
 };
 
 /**
@@ -123,6 +124,7 @@ export const GEOLOGY_TYPE_LEGEND: { label: string; type: GeologicalType }[] = [
   { label: 'Shield', type: GeologicalType.SHIELD },
   { label: 'Platform', type: GeologicalType.PLATFORM },
   { label: 'Oceanic Crust', type: GeologicalType.OCEANIC_CRUST },
+  { label: 'Island Arc', type: GeologicalType.ISLAND_ARC },
   { label: 'Basin', type: GeologicalType.BASIN },
   { label: 'Igneous Province', type: GeologicalType.IGNEOUS_PROVINCE },
 ];

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Vertex } from '@core/halfedge/Vertex';
 import { Halfedge } from '@core/halfedge/Halfedge';
 import { HalfedgeGraph } from '@core/halfedge/HalfedgeGraph';
-import { Tile, Plate, PlateCategory, BoundaryEdge, BoundaryType, GeologicalType, GeologicalIntensity, TectonicSystem, makePlateBoundary } from '../data/Plate';
+import { Tile, Plate, PlateCategory, GeologicalType, GeologicalIntensity, TectonicSystem, makePlateBoundary } from '../data/Plate';
 import {
   buildAllTiles,
   floodFill,
@@ -87,7 +87,7 @@ function checkTileTransferEligibility(tile: Tile, tectonicSystem: TectonicSystem
     const twinHe = he.twin;
     const otherTile = tectonicSystem.edge2TileMap.get(twinHe);
     const otherPlate = otherTile?.plate;
-    if (!otherPlate || otherPlate === plate) {
+    if (!otherPlate || otherPlate === plate || otherPlate.continentGroup !== plate.continentGroup) {
       continue;
     }
 
@@ -258,7 +258,7 @@ function _absorbEnclavedPlates(tectonicSystem: TectonicSystem): void {
       }
     }
 
-    if (isSurrounded && surroundingPlate) {
+    if (isSurrounded && surroundingPlate && surroundingPlate.continentGroup === plate.continentGroup) {
       plateTransferMap.set(plate, surroundingPlate);
     }
   }
@@ -288,12 +288,19 @@ function _absorbSmallPlates(tectonicSystem: TectonicSystem, sizeThreshold: numbe
         console.warn("Could not find other plate for halfedge during small tile plate absorption.");
         continue;
       }
+      if (otherPlate.continentGroup !== plate.continentGroup) {
+        continue;
+      }
 
       const plateCount = otherPlateCounter.get(otherPlate) || 0;
       otherPlateCounter.set(otherPlate, plateCount + 1);
     }
 
-    // Transfer to the most frequent neighboring plate
+    if (otherPlateCounter.size === 0) {
+      continue;
+    }
+
+    // Transfer to the most frequent neighboring plate of the same super-plate
     const targetPlate = Array.from(otherPlateCounter.entries()).sort((a, b) => b[1] - a[1])[0][0];
     smallTilePlateTransferMap.set(plate, targetPlate);
   }
@@ -329,27 +336,27 @@ function _transferBorderTilesToDominantPlateLoop(tectonicSystem: TectonicSystem,
 
 }
 
-/** Fraction of the planet area targeted by the largest plate */
-const LARGEST_PLATE_AREA_FRACTION = 0.2;
+/** Fraction of the planet area targeted by the oceanic super-plate */
+const OCEANIC_SUPERPLATE_AREA_FRACTION = 0.2;
 
 /**
- * Target area fractions of the plates, summing to 1, largest first.
- * The largest plate gets LARGEST_PLATE_AREA_FRACTION; plate i (i = 2..n) gets a share
- * of the rest proportional to 1/i.
+ * Target area fractions of the super-plates, summing to 1, oceanic first.
+ * The oceanic super-plate gets OCEANIC_SUPERPLATE_AREA_FRACTION; continental super-plate i
+ * (i = 2..n) gets a share of the rest proportional to 1/i.
  */
-function _plateTargetAreas(numPlates: number): number[] {
-  if (numPlates === 1) {
+function _superPlateTargetAreas(count: number): number[] {
+  if (count === 1) {
     return [1];
   }
 
   let harmonicSum = 0;
-  for (let i = 2; i <= numPlates; i++) {
+  for (let i = 2; i <= count; i++) {
     harmonicSum += 1 / i;
   }
 
-  const targets = [LARGEST_PLATE_AREA_FRACTION];
-  for (let i = 2; i <= numPlates; i++) {
-    targets.push((1 - LARGEST_PLATE_AREA_FRACTION) * (1 / i) / harmonicSum);
+  const targets = [OCEANIC_SUPERPLATE_AREA_FRACTION];
+  for (let i = 2; i <= count; i++) {
+    targets.push((1 - OCEANIC_SUPERPLATE_AREA_FRACTION) * (1 / i) / harmonicSum);
   }
   return targets;
 }
@@ -396,29 +403,110 @@ function _selectSeeds(allTiles: Tile[], targetAreas: number[]): Tile[] {
   return seeds;
 }
 
-function buildTectonicSystem(halfedgeGraph: HalfedgeGraph, numPlates: number): TectonicSystem {
-  console.log("Building tectonic system with", numPlates, "plates.");
+/** Share of the oceanic super-plate area targeted by its main plate, when it has several plates */
+const OCEANIC_MAIN_PLATE_SHARE = 0.8;
+/** Maximum number of small plates in the oceanic super-plate besides its main plate */
+const MAX_SMALL_OCEANIC_PLATES = 2;
 
-  // 1) Create the tectonic system first
+/** Target area fractions proportional to 1/i (i = 1..n), summing to 1 */
+function _harmonicTargets(n: number): number[] {
+  const weights = Array.from({ length: n }, (_, i) => 1 / (i + 1));
+  const sum = weights.reduce((a, b) => a + b, 0);
+  return weights.map(w => w / sum);
+}
+
+/** Target area fractions of the plates of the oceanic super-plate, summing to 1, main plate first */
+function _oceanicPlateTargets(n: number): number[] {
+  if (n === 1) {
+    return [1];
+  }
+  const smallShare = (1 - OCEANIC_MAIN_PLATE_SHARE) / (n - 1);
+  return [OCEANIC_MAIN_PLATE_SHARE, ...Array(n - 1).fill(smallShare)];
+}
+
+/**
+ * Splits plateCount plates between super-plates in proportion to their areas
+ * (largest remainder), with at least one plate each.
+ */
+function _distributePlateCounts(areas: number[], plateCount: number): number[] {
+  const totalArea = areas.reduce((a, b) => a + b, 0);
+  const extra = Math.max(plateCount - areas.length, 0);
+  const exact = areas.map(a => (a / totalArea) * extra);
+  const counts = exact.map(x => 1 + Math.floor(x));
+  let remaining = Math.max(plateCount, areas.length) - counts.reduce((a, b) => a + b, 0);
+  const order = exact.map((x, i) => i).sort((a, b) => (exact[b] % 1) - (exact[a] % 1));
+  for (let k = 0; k < remaining; k++) {
+    counts[order[k % order.length]]++;
+  }
+  return counts;
+}
+
+function _restrictedEdge2TileMap(tiles: Iterable<Tile>): Map<Halfedge, Tile> {
+  const map = new Map<Halfedge, Tile>();
+  for (const tile of tiles) {
+    for (const he of tile.loop()) {
+      map.set(he, tile);
+    }
+  }
+  return map;
+}
+
+/**
+ * Builds the plates in two levels.
+ * 1) Super-plates: one oceanic super-plate and continentCount continental super-plates, by a
+ *    target flood fill over all tiles (targets from _superPlateTargetAreas, the oceanic one first).
+ * 2) Plates: each super-plate is split by a target flood fill restricted to its tiles. The
+ *    oceanic super-plate gets 1 to 1 + MAX_SMALL_OCEANIC_PLATES plates; the remaining plates are
+ *    split between the continental super-plates in proportion to their areas.
+ * Plates take the category of their super-plate; continental plates get Plate.continentGroup =
+ * index of their continental super-plate (oceanic plates keep -1). The clean-up steps only move
+ * tiles between plates of the same super-plate.
+ */
+function buildTectonicSystem(halfedgeGraph: HalfedgeGraph, numPlates: number, continentCount: number): TectonicSystem {
+  console.log("Building tectonic system with", numPlates, "plates and", continentCount, "continents.");
+
   const tectonicSystem = new TectonicSystem();
 
-  // 2) Build all tiles from the halfedge graph
   const edge2TileMap = buildAllTiles(halfedgeGraph);
   const allTiles = Array.from(new Set(edge2TileMap.values()));
   console.log(`Total tiles created: ${allTiles.length}`);
 
-  // 3) Select seeds spaced according to the target area of each plate
-  const targetAreas = _plateTargetAreas(numPlates);
-  const seeds = _selectSeeds(allTiles, targetAreas);
+  // 1) Super-plates
+  const superTargets = _superPlateTargetAreas(1 + continentCount);
+  const superSeeds = _selectSeeds(allTiles, superTargets);
+  const superPlates = floodFill(tectonicSystem, superSeeds, edge2TileMap, superTargets);
+  superPlates.forEach(plate => tectonicSystem.plates.add(plate));
+  tectonicSystem.update();
+  _transferBorderTilesToDominantPlateLoop(tectonicSystem, 50);
 
-  // 4) Perform flood fill to assign tiles to plates, each plate growing toward its target area
-  const plates = floodFill(tectonicSystem, seeds, edge2TileMap, targetAreas);
+  const superTiles = superPlates.map(plate => Array.from(plate.tiles));
+  const superAreas = superTiles.map(tiles => tiles.reduce((sum, tile) => sum + tile.area, 0));
+  const totalArea = superAreas.reduce((a, b) => a + b, 0);
+  tectonicSystem.plates.clear();
 
-  plates.forEach(plate => tectonicSystem.plates.add(plate));
+  // 2) Plates inside each super-plate
+  const oceanicPlateCount = 1 + Math.floor(Math.random() * (MAX_SMALL_OCEANIC_PLATES + 1));
+  const continentalPlateCounts = _distributePlateCounts(superAreas.slice(1), numPlates - oceanicPlateCount);
+  const plateCounts = [oceanicPlateCount, ...continentalPlateCounts];
+
+  superTiles.forEach((tiles, s) => {
+    const isOceanic = s === 0;
+    const targets = isOceanic ? _oceanicPlateTargets(plateCounts[s]) : _harmonicTargets(plateCounts[s]);
+    const planetFraction = superAreas[s] / totalArea;
+    const seeds = _selectSeeds(tiles, targets.map(t => t * planetFraction));
+    const plates = floodFill(tectonicSystem, seeds, _restrictedEdge2TileMap(tiles), targets);
+    for (const plate of plates) {
+      plate.category = isOceanic ? PlateCategory.OCEANIC : PlateCategory.CONTINENTAL;
+      plate.continentGroup = isOceanic ? -1 : s - 1;
+      tectonicSystem.plates.add(plate);
+    }
+  });
+
+  console.log(`Super-plates: ${superAreas.map(a => (a / totalArea * 100).toFixed(1) + '%').join(', ')} (oceanic first); plates: ${plateCounts.join(', ')}`);
 
   tectonicSystem.update();
 
-  // 4) Tiles that are only linked to a plate by a single edge are transferred
+  // Tiles that are only linked to a plate by a single edge are transferred
   // to the neighboring plate
   _transferBorderTilesToDominantPlateLoop(tectonicSystem, 50);
 
@@ -555,66 +643,4 @@ function computeBoundaryDominance(tectonicSystem: TectonicSystem): void {
   }
 }
 
-/**
- * Computes the ratio of divergent boundary edges to total boundary edges of a plate.
- */
-function computePlateDivergentRatio(plate: Plate, tectonicSystem: TectonicSystem): number {
-  let divergentCount = 0;
-  let totalCount = 0;
-
-  for (const boundary of tectonicSystem.boundaries) {
-    if (boundary.plateA !== plate && boundary.plateB !== plate) {
-      continue;
-    }
-
-    for (const bEdge of boundary.boundaryEdges) {
-      totalCount++;
-      if (bEdge.refinedType === BoundaryType.DIVERGENT) {
-        divergentCount++;
-      }
-    }
-  }
-
-  return totalCount > 0 ? divergentCount / totalCount : 0;
-}
-
-/** Maximum number of small oceanic plates besides the largest plate */
-const MAX_SMALL_OCEANIC_PLATES = 2;
-
-/**
- * Assigns categories (continental or oceanic) to plates.
- * The largest plate is oceanic. Among the plates smaller than the mean plate area,
- * 0 to MAX_SMALL_OCEANIC_PLATES (random) with the highest divergent edge ratio are oceanic.
- * All other plates are continental.
- * @param tectonicSystem The tectonic system to categorize
- */
-function categorizePlates(tectonicSystem: TectonicSystem): void {
-  const plates = Array.from(tectonicSystem.plates);
-  const largestPlate = plates.reduce((best, plate) => plate.area > best.area ? plate : best);
-  const meanArea = plates.reduce((sum, plate) => sum + plate.area, 0) / plates.length;
-
-  const smallPlates = plates
-    .filter(plate => plate !== largestPlate && plate.area < meanArea)
-    .map(plate => ({ plate, divergentRatio: computePlateDivergentRatio(plate, tectonicSystem) }))
-    .sort((a, b) => b.divergentRatio - a.divergentRatio);
-
-  const numSmallOceanic = Math.floor(Math.random() * (MAX_SMALL_OCEANIC_PLATES + 1));
-  const oceanicPlates = new Set<Plate>([largestPlate]);
-  for (const { plate } of smallPlates.slice(0, numSmallOceanic)) {
-    oceanicPlates.add(plate);
-  }
-
-  let oceanicArea = 0;
-  let totalArea = 0;
-  for (const plate of plates) {
-    plate.category = oceanicPlates.has(plate) ? PlateCategory.OCEANIC : PlateCategory.CONTINENTAL;
-    totalArea += plate.area;
-    if (oceanicPlates.has(plate)) {
-      oceanicArea += plate.area;
-    }
-  }
-
-  console.log(`Plate categorization: ${oceanicPlates.size} oceanic plates, oceanic area=${(oceanicArea / totalArea * 100).toFixed(1)}%`);
-}
-
-export { buildTectonicSystem, computeTectonicMotion, computeNetRotation, computePlateBoundaries, caracterizePlateBoundaries, computeBoundaryDominance, logTileTransferEligibility, categorizePlates, assignGeologicalTypes, createMicroplates };
+export { buildTectonicSystem, computeTectonicMotion, computeNetRotation, computePlateBoundaries, caracterizePlateBoundaries, computeBoundaryDominance, logTileTransferEligibility, assignGeologicalTypes, createMicroplates };

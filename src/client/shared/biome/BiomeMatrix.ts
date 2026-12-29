@@ -33,6 +33,7 @@ export const GEOLOGY_ROWS: GeologyRow[] = [
 
 export const OCEAN_ROWS: GeologyRow[] = [
   { type: GeologicalType.OCEANIC_CRUST, label: 'Oceanic crust' },
+  { type: GeologicalType.ISLAND_ARC,    label: 'Island arc' },
 ];
 
 export const OROGEN_ROWS: OrogenRow[] = [

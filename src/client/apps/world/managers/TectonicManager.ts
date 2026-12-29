@@ -9,7 +9,6 @@ import {
   caracterizePlateBoundaries,
   computeBoundaryDominance,
   logTileTransferEligibility,
-  categorizePlates,
   assignGeologicalTypes,
   createMicroplates
 } from '../tectonics/simulation/Tectonics';
@@ -26,6 +25,8 @@ import { makeLineSegments2ForTileMotionVec, makeLineSegments2ForAllBoundariesByT
 import { VisualizationManager } from './VisualizationManager';
 import { SceneManager } from './SceneManager';
 import { TileQuadTree, defaultLevelForDegree } from '../tectonics/TileQuadTree';
+import { applyContinentalBreakup } from '../tectonics/simulation/Continents';
+import { computeOceanAreaFraction, countLandMasses } from '../tectonics/simulation/OceanicCrust';
 import { idToHSLColor, assignColorToTriangle } from '../../../shared/utils/ColorUtils';
 
 /**
@@ -44,6 +45,12 @@ export class TectonicManager {
 
   /** Target fraction of the planet area covered by oceanic crust */
   private oceanAreaFraction: number = 0.65;
+
+  /** Number of continents the continental plates are split into */
+  private continentCount: number = 3;
+
+  /** Results of the last build: actual oceanic area fraction and number of continents */
+  private genesisStats = { oceanAreaFraction: 0, continents: 0 };
 
   // Callback for when noise display should be checked
   private checkNoiseDisplayEnabled: (() => boolean) | null = null;
@@ -156,6 +163,20 @@ export class TectonicManager {
     this.oceanAreaFraction = fraction;
   }
 
+  public getContinentCount(): number {
+    return this.continentCount;
+  }
+
+  /** Sets the number of continents, used by the next rebuild. */
+  public setContinentCount(count: number): void {
+    this.continentCount = count;
+  }
+
+  /** Results of the last build (the returned object is updated in place by each rebuild). */
+  public getGenesisStats(): { oceanAreaFraction: number; continents: number } {
+    return this.genesisStats;
+  }
+
   public rebuildTectonicPlates(numPlates: number = 15): void {
     const dualMesh = this.visualizationManager.getDualMesh();
     const icoHalfedgeDualGraph = this.visualizationManager.getIcoHalfedgeDualGraph();
@@ -174,21 +195,21 @@ export class TectonicManager {
       }
     }
 
-    this.tectonicSystem = buildTectonicSystem(icoHalfedgeDualGraph, numPlates);
+    this.tectonicSystem = buildTectonicSystem(icoHalfedgeDualGraph, numPlates, this.continentCount);
 
     // Compute motion first (needed for boundary characterization)
     computeTectonicMotion(this.tectonicSystem);
 
-    // Compute net rotation after motion to verify zero net rotation
-    const { netRotation } = computeNetRotation(this.tectonicSystem.plates);
-    this.netRotation = netRotation;
+    // Set the continental plate motions so that continents move apart
+    applyContinentalBreakup(this.tectonicSystem);
 
-    // Compute and characterize boundaries (needed for plate categorization)
+    // Compute and characterize boundaries
     computePlateBoundaries(this.tectonicSystem);
     caracterizePlateBoundaries(this.tectonicSystem);
 
-    // Categorize plates after boundaries are known (uses divergent edge info)
-    categorizePlates(this.tectonicSystem);
+    // Compute net rotation after motion to verify zero net rotation
+    const { netRotation } = computeNetRotation(this.tectonicSystem.plates);
+    this.netRotation = netRotation;
 
     // Compute convergent dominance after plate categories are assigned
     computeBoundaryDominance(this.tectonicSystem);
@@ -198,6 +219,10 @@ export class TectonicManager {
 
     // Assign geological types to tiles (orogeny at convergent boundaries)
     assignGeologicalTypes(this.tectonicSystem, this.oceanAreaFraction);
+
+    this.genesisStats.oceanAreaFraction = computeOceanAreaFraction(this.tectonicSystem);
+    this.genesisStats.continents = countLandMasses(this.tectonicSystem);
+    console.log(`Continents: wanted ${this.continentCount}, got ${this.genesisStats.continents}`);
 
     // Build spatial index: maps quadtree cells → tiles for fast point/patch queries
     const degree = this.visualizationManager.getIcoParams().degree;

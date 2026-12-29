@@ -19,12 +19,12 @@ import { assignTransformGeology } from './TransformGeology';
  * Assigns geological types to all tiles in the tectonic system.
  * Order matters - earlier types block later propagation.
  * Handles:
- * 1. Active orogeny at convergent boundaries
- * 2. Fold-and-thrust belts at the periphery of orogeny zones
- * 3. Igneous provinces (LIPs) - blocks oceanic crust propagation
- * 4. Oceanic crust at:
+ * 1. Oceanic crust at:
  *    - All oceanic plate tiles
- *    - Spreading from every divergent boundary until the oceanic area reaches oceanAreaFraction
+ *    - Spreading from the oceanic ridge systems until the oceanic area reaches oceanAreaFraction
+ * 2. Active orogeny (outside oceanic crust) and island arcs (on oceanic crust) at convergent boundaries
+ * 3. Fold-and-thrust belts at the periphery of orogeny zones
+ * 4. Igneous provinces (LIPs)
  * 5. Transform boundary geology (pull-apart basins at releasing bends)
  * 6. Foreland basins behind orogeny at convergent boundaries
  * 7. Rift basins at continental/continental divergent boundaries
@@ -42,19 +42,18 @@ function assignGeologicalTypes(tectonicSystem: TectonicSystem, oceanAreaFraction
     }
   }
 
-  // Assign active orogeny at convergent boundaries
+  // Assign oceanic crust on oceanic plates and spreading from the oceanic ridge systems
+  assignOceanicCrustType(tectonicSystem, oceanAreaFraction);
+
+  // Assign active orogeny and island arcs at convergent boundaries, by the crust on each side
   assignOrogenyType(tectonicSystem);
 
   // Assign fold-and-thrust belts at the periphery of orogeny zones
   // Must be called right after orogeny so peripheral tiles are still UNKNOWN
   assignFoldAndThrustBelts(tectonicSystem);
 
-  // Assign igneous provinces (LIPs) - must be before oceanic crust so propagation stops at LIPs
+  // Assign igneous provinces (LIPs) on unassigned tiles
   assignIgneousProvinces(tectonicSystem);
-
-  // Assign oceanic crust on oceanic plates and spreading from divergent boundaries
-  // Propagation stops when meeting igneous provinces or other assigned types
-  assignOceanicCrustType(tectonicSystem, oceanAreaFraction);
 
   // Assign transform boundary geology (pull-apart basins at releasing bends)
   assignTransformGeology(tectonicSystem);

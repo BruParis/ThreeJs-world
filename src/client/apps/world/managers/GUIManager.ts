@@ -75,16 +75,36 @@ export class GUIManager {
       label: 'Subdivision', min: MIN_DEGREE, max: MAX_DEGREE, step: 1,
     }).on('change', ({ value }) => onDegreeChange(value));
 
-    const oceanState = { fraction: this.tectonicManager.getOceanAreaFraction() };
-    const onOceanChange = debounce(() => {
+    // ── Genesis ───────────────────────────────────────────────────────────────
+
+    const genesisFolder = this.pane.addFolder({ title: 'Genesis', expanded: true });
+    const genesisStats = this.tectonicManager.getGenesisStats();
+    const rebuildPlates = debounce(() => {
       this.tectonicManager.rebuildTectonicPlates();
       this.updateNetRotationDisplay();
+      this.pane.refresh();
     }, 300);
-    this.pane.addBinding(oceanState, 'fraction', {
+
+    const oceanState = { fraction: this.tectonicManager.getOceanAreaFraction() };
+    genesisFolder.addBinding(oceanState, 'fraction', {
       label: 'Ocean area', min: 0.3, max: 0.9, step: 0.05,
     }).on('change', ({ value }) => {
       this.tectonicManager.setOceanAreaFraction(value);
-      onOceanChange();
+      rebuildPlates();
+    });
+    genesisFolder.addBinding(genesisStats, 'oceanAreaFraction', {
+      label: 'Ocean (actual)', readonly: true, format: (v: number) => `${(v * 100).toFixed(1)}%`,
+    });
+
+    const continentState = { count: this.tectonicManager.getContinentCount() };
+    genesisFolder.addBinding(continentState, 'count', {
+      label: 'Continents', min: 1, max: 4, step: 1,
+    }).on('change', ({ value }) => {
+      this.tectonicManager.setContinentCount(value);
+      rebuildPlates();
+    });
+    genesisFolder.addBinding(genesisStats, 'continents', {
+      label: 'Continents (actual)', readonly: true, format: (v: number) => v.toFixed(0),
     });
 
     const selectionState = { selectionMode: this.interactionHandler.getSelectionMode() };
@@ -167,6 +187,7 @@ export class GUIManager {
     tectonicFolder.addButton({ title: 'Rebuild' }).on('click', () => {
       this.tectonicManager.rebuildTectonicPlates();
       this.updateNetRotationDisplay();
+      this.pane.refresh();
     });
 
     const boundaryState = { mode: this.interactionHandler.getBoundaryDisplayMode() };
