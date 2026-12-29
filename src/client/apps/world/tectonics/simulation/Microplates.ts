@@ -14,6 +14,8 @@ import { km2ToArea, areaToKm2 } from '../../../../shared/world/World';
 import { refineBoundaryType } from '../data/PlateOperations';
 import {
   caracterizeBoundaryEdge,
+  caracterizeBoundary,
+  computeBoundaryDirections,
   computeConvergentDominance,
   computeTransformSlide,
   enforceZeroNetRotationOnPlates,
@@ -663,8 +665,9 @@ function rebuildBoundariesForPlateWithPreservation(
       }
 
       // Characterize only the new edges
+      const directions = computeBoundaryDirections(boundary);
       for (const bEdge of newEdgesToCharacterize) {
-        caracterizeBoundaryEdge(tectonicSystem, bEdge);
+        caracterizeBoundaryEdge(tectonicSystem, bEdge, directions.get(bEdge)!);
         computeConvergentDominance(tectonicSystem, bEdge);
         computeTransformSlide(tectonicSystem, bEdge);
       }
@@ -887,9 +890,7 @@ function characterizeMicroplateBoundaries(
 
   // Characterize each boundary edge (raw type based on relative motion)
   for (const boundary of microplateBoundaries) {
-    for (const bEdge of boundary.boundaryEdges) {
-      caracterizeBoundaryEdge(tectonicSystem, bEdge);
-    }
+    caracterizeBoundary(tectonicSystem, boundary);
   }
 
   // Refine boundary types (smoothing)

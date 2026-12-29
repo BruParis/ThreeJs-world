@@ -4,11 +4,10 @@ import { Tile, Plate, TectonicSystem, PlateBoundary, BoundaryEdge, BoundaryType 
 import { kmToDistance } from '../../../../shared/world/World';
 
 /**
- * Smoothing window half-width in kilometers for boundary type refinement.
- * This determines how far along the boundary we look when computing the
- * majority boundary type.
+ * Boundary sections (runs of edges with the same type) shorter than this (km),
+ * between two sections of the same type, take that type in refineBoundaryType.
  */
-const SMOOTHING_WINDOW_HALF_KM = 700;
+const MIN_BOUNDARY_SECTION_KM = 300;
 
 // Helper class for managing a set of items with O(1) add, delete, and random access.
 class RandomSet<T> {
@@ -407,177 +406,43 @@ function getEdgeLength(edge: BoundaryEdge): number {
 }
 
 /**
- * Computes the majority boundary type within a distance-based window.
- * Considers CONVERGENT, DIVERGENT, and TRANSFORM as active types for voting.
- * INACTIVE is treated as neutral and doesn't contribute to the vote.
+ * Refines boundary edge types by removing short sections.
  *
- * @param orderedEdges Edges in order along the boundary
- * @param edgeLengths Pre-computed lengths for each edge
- * @param centerIdx Index of the edge being evaluated
- * @param halfWindowDist Distance to consider on each side (in unit sphere units)
- * @param globalMajority The majority type along the whole boundary (used as tiebreaker)
- * @returns The majority active type, or null if no clear majority
- */
-function getMajorityType(
-  orderedEdges: BoundaryEdge[],
-  edgeLengths: number[],
-  centerIdx: number,
-  halfWindowDist: number,
-  globalMajority: BoundaryType | null
-): BoundaryType | null {
-  const n = orderedEdges.length;
-  let convergentCount = 0;
-  let divergentCount = 0;
-  let transformCount = 0;
-
-  // Helper to count a boundary type
-  const countType = (type: BoundaryType) => {
-    if (type === BoundaryType.CONVERGENT) {
-      convergentCount++;
-    } else if (type === BoundaryType.DIVERGENT) {
-      divergentCount++;
-    } else if (type === BoundaryType.TRANSFORM) {
-      transformCount++;
-    }
-  };
-
-  // Count the center edge
-  countType(orderedEdges[centerIdx].rawType);
-
-  // Expand backwards from center until we exceed the distance threshold
-  let accumulatedDist = edgeLengths[centerIdx] / 2; // Start from center of current edge
-  for (let i = centerIdx - 1; i >= 0 && accumulatedDist < halfWindowDist; i--) {
-    accumulatedDist += edgeLengths[i];
-    countType(orderedEdges[i].rawType);
-  }
-
-  // Expand forwards from center until we exceed the distance threshold
-  accumulatedDist = edgeLengths[centerIdx] / 2;
-  for (let i = centerIdx + 1; i < n && accumulatedDist < halfWindowDist; i++) {
-    accumulatedDist += edgeLengths[i];
-    countType(orderedEdges[i].rawType);
-  }
-
-  // Determine majority among active types
-  const totalActive = convergentCount + divergentCount + transformCount;
-  if (totalActive === 0) {
-    return null; // No active types in window
-  }
-
-  // Find the maximum count
-  const maxCount = Math.max(convergentCount, divergentCount, transformCount);
-
-  // If clear majority (more than half), return that type
-  if (maxCount > totalActive / 2) {
-    if (convergentCount === maxCount) {
-      return BoundaryType.CONVERGENT;
-    } else if (divergentCount === maxCount) {
-      return BoundaryType.DIVERGENT;
-    } else {
-      return BoundaryType.TRANSFORM;
-    }
-  }
-
-  // No clear majority - use precedence rules:
-  // CONVERGENT and DIVERGENT take precedence over TRANSFORM
-  // Between CONVERGENT and DIVERGENT: if tied, use global majority as tiebreaker
-  if (convergentCount > divergentCount && convergentCount > 0) {
-    return BoundaryType.CONVERGENT;
-  } else if (divergentCount > convergentCount && divergentCount > 0) {
-    return BoundaryType.DIVERGENT;
-  } else if (convergentCount === divergentCount && convergentCount > 0) {
-    // Tied between CONVERGENT and DIVERGENT - use global majority
-    if (globalMajority === BoundaryType.CONVERGENT || globalMajority === BoundaryType.DIVERGENT) {
-      return globalMajority;
-    }
-    // Global majority is TRANSFORM or null - default to CONVERGENT
-    return BoundaryType.CONVERGENT;
-  } else if (transformCount > 0) {
-    return BoundaryType.TRANSFORM;
-  }
-
-  return null;
-}
-
-/**
- * Refines boundary edge types by smoothing out geometric artifacts from hexagonal tiles.
- *
- * Problem: Hexagonal tile edges have varying orientations, causing the raw boundary
- * type classification to alternate (e.g., DIVERGENT-CONVERGENT-DIVERGENT) even when
- * the overall plate motion clearly indicates a single boundary type.
- *
- * Solution: Use majority voting over a distance-based sliding window to determine
- * the dominant boundary type for each edge. The window size is defined in real-world
- * units (km) via SMOOTHING_WINDOW_HALF_KM, making the smoothing consistent regardless
- * of tile resolution.
- *
- * The algorithm:
- * 1. For each edge, examine neighboring edges within SMOOTHING_WINDOW_HALF_KM distance
- * 2. Count CONVERGENT, DIVERGENT, and TRANSFORM votes (INACTIVE is ignored)
- * 3. Assign the majority type if there's a clear winner (>50% of votes)
- * 4. Preserve INACTIVE only if no active type dominates nearby
+ * The edges are grouped into sections: runs of consecutive edges with the same raw type.
+ * A section shorter than MIN_BOUNDARY_SECTION_KM whose two neighbouring sections have the
+ * same type takes that type. Sections at the boundary ends, and short sections between
+ * two different types, keep their raw type.
  */
 function refineBoundaryType(boundary: PlateBoundary): void {
-  // Collect edges in order
-  const orderedEdges: BoundaryEdge[] = [];
-  for (const edge of boundary.iterateEdges()) {
-    orderedEdges.push(edge);
-  }
+  const orderedEdges = Array.from(boundary.iterateEdges());
 
-  const n = orderedEdges.length;
-  if (n < 3) {
-    return;
-  }
-
-  // Pre-compute edge lengths
-  const edgeLengths = orderedEdges.map(getEdgeLength);
-
-  // Compute global raw type counts for the entire boundary
-  let globalConvergent = 0;
-  let globalDiverging = 0;
-  for (const edge of orderedEdges) {
-    if (edge.rawType === BoundaryType.CONVERGENT) {
-      globalConvergent++;
-    } else if (edge.rawType === BoundaryType.DIVERGENT) {
-      globalDiverging++;
-    }
-  }
-
-  // Determine global majority (only between CONVERGENT and DIVERGENT)
-  let globalMajority: BoundaryType | null = null;
-  if (globalConvergent > globalDiverging) {
-    globalMajority = BoundaryType.CONVERGENT;
-  } else if (globalDiverging > globalConvergent) {
-    globalMajority = BoundaryType.DIVERGENT;
-  }
-  // If tied globally, globalMajority stays null (will fall back to CONVERGENT in getMajorityType)
-
-  // Convert km threshold to unit sphere distance
-  const halfWindowDist = kmToDistance(SMOOTHING_WINDOW_HALF_KM);
-
-  // Compute refined types based on majority voting
-  // Store in temporary array to avoid affecting neighbor calculations
-  const refinedTypes: BoundaryType[] = [];
-
-  for (let i = 0; i < n; i++) {
-    const rawType = orderedEdges[i].rawType;
-    const majorityType = getMajorityType(orderedEdges, edgeLengths, i, halfWindowDist, globalMajority);
-
-    if (majorityType !== null) {
-      // Clear majority exists - use it
-      refinedTypes.push(majorityType);
-    } else if (rawType === BoundaryType.INACTIVE || rawType === BoundaryType.TRANSFORM) {
-      // No active majority and raw type is already weak - keep it
-      refinedTypes.push(rawType);
+  const sections: { start: number; end: number; type: BoundaryType; length: number }[] = [];
+  for (let i = 0; i < orderedEdges.length; i++) {
+    const edge = orderedEdges[i];
+    const last = sections[sections.length - 1];
+    if (last && last.type === edge.rawType) {
+      last.end = i;
+      last.length += getEdgeLength(edge);
     } else {
-      // No majority but raw type is active - keep raw type
-      refinedTypes.push(rawType);
+      sections.push({ start: i, end: i, type: edge.rawType, length: getEdgeLength(edge) });
     }
   }
 
-  // Apply refined types
-  for (let i = 0; i < n; i++) {
-    orderedEdges[i].refinedType = refinedTypes[i];
+  for (const edge of orderedEdges) {
+    edge.refinedType = edge.rawType;
+  }
+
+  const minLength = kmToDistance(MIN_BOUNDARY_SECTION_KM);
+  for (let s = 1; s < sections.length - 1; s++) {
+    const section = sections[s];
+    const before = sections[s - 1].type;
+    const after = sections[s + 1].type;
+    if (section.length >= minLength || before !== after) {
+      continue;
+    }
+    for (let i = section.start; i <= section.end; i++) {
+      orderedEdges[i].refinedType = before;
+    }
   }
 }
 

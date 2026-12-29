@@ -11,7 +11,7 @@ import {
   transferTileToPlate,
   refineBoundaryType
 } from '../data/PlateOperations';
-import { computeNetRotation, computeTectonicDynamics, caracterizeBoundaryEdge, computeConvergentDominance, computeTransformSlide } from '../dynamics/dynamics';
+import { computeNetRotation, computeTectonicDynamics, caracterizeBoundary, computeConvergentDominance, computeTransformSlide } from '../dynamics/dynamics';
 import { assignGeologicalTypes } from './Geology';
 import { createMicroplates } from './Microplates';
 
@@ -530,18 +530,8 @@ function computePlateBoundaries(tectonicSystem: TectonicSystem): void {
 }
 
 function caracterizePlateBoundaries(tectonicSystem: TectonicSystem): void {
-  const processBoundaryEdge = new Set<BoundaryEdge>();
   for (const boundary of tectonicSystem.boundaries) {
-
-    for (const bEdge of boundary.boundaryEdges) {
-      if (processBoundaryEdge.has(bEdge)) {
-        continue;
-      }
-
-      processBoundaryEdge.add(bEdge);
-      caracterizeBoundaryEdge(tectonicSystem, bEdge);
-    }
-
+    caracterizeBoundary(tectonicSystem, boundary);
   }
 
   // for all boundaries: call the refineBoundaryType from plate operations

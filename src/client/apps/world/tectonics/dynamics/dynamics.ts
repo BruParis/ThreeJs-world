@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BoundaryEdge, BoundaryType, ConvergentDominance, TransformSlide, Plate, PlateCategory, TectonicSystem, Tile } from '../data/Plate';
+import { BoundaryEdge, BoundaryType, ConvergentDominance, TransformSlide, Plate, PlateBoundary, PlateCategory, TectonicSystem, Tile } from '../data/Plate';
+import { kmToDistance } from '../../../../shared/world/World';
 
 /**
  * Computes the net rotation vector of all plates in the tectonic system.
@@ -140,52 +141,83 @@ function computeMotionStatistics(tectonicSystem: TectonicSystem): void {
   console.log(`Deciles: ${deciles.map(d => d.toFixed(4)).join(', ')}`);
 }
 
+/** Half length of the window along a boundary used to measure its direction (km) */
+const BOUNDARY_DIRECTION_HALF_WINDOW_KM = 300;
+
+/** Relative motion below this fraction of the max tile motion is INACTIVE */
+const INACTIVE_THRESHOLD = 0.05;
+
 /**
- * Classifies a boundary edge based on relative plate motion.
- *
- * Geologically, plate boundaries are classified by decomposing relative velocity
- * into components normal and tangential to the boundary:
- *
- * - CONVERGENT: Plates moving toward each other (negative normal component dominates)
- *   Examples: Subduction zones, collision zones
- *
- * - DIVERGENT: Plates moving away from each other (positive normal component dominates)
- *   Examples: Mid-ocean ridges, continental rifts
- *
- * - TRANSFORM: Plates sliding past each other (tangential component dominates)
- *   Examples: San Andreas Fault, Alpine Fault
- *
- * - INACTIVE: Negligible relative motion (magnitude below threshold)
- *   Examples: Stable plate interiors, locked faults
- *
- * The classification uses an obliquity angle approach:
- * - Pure convergent/divergent: motion perpendicular to boundary (0° or 180°)
- * - Pure transform: motion parallel to boundary (90°)
- * - Oblique boundaries: combination of both components
- *
- * Thresholds:
- * - INACTIVE_THRESHOLD: Minimum relative motion to be considered active
- * - OBLIQUITY_THRESHOLD: Angle threshold (in degrees) for pure convergent/divergent vs transform
- *   Motion within this angle of perpendicular = convergent/divergent
- *   Motion within this angle of parallel = transform
- *   Between these = oblique (classified by dominant component)
+ * Velocity of a plate at a point on the unit sphere: rotationSpeed * (rotationAxis x point).
  */
-function caracterizeBoundaryEdge(tectonicSystem: TectonicSystem, bEdge: BoundaryEdge): void {
+function plateVelocityAt(plate: Plate, point: THREE.Vector3): THREE.Vector3 {
+  return new THREE.Vector3().crossVectors(plate.rotationAxis, point).multiplyScalar(Math.abs(plate.rotationSpeed));
+}
 
-  // Thresholds for classification
-  // Relative motion below this is considered inactive (as fraction of max motion)
-  const INACTIVE_THRESHOLD = 0.05;
-  // Angle threshold in degrees for distinguishing boundary types
-  // If angle from perpendicular < this, it's primarily convergent/divergent
-  // If angle from parallel < this, it's primarily transform
-  const OBLIQUITY_THRESHOLD_DEG = 30;
-  const OBLIQUITY_THRESHOLD = Math.cos(OBLIQUITY_THRESHOLD_DEG * Math.PI / 180);
-
+function edgeMidpoint(bEdge: BoundaryEdge): THREE.Vector3 {
   const he = bEdge.halfedge;
-  const twinHe = he.twin;
+  return new THREE.Vector3().addVectors(he.vertex.position, he.twin.vertex.position).multiplyScalar(0.5).normalize();
+}
 
+/**
+ * Direction of a boundary at each of its edges, measured over a window along the boundary:
+ * the chord between the edge midpoints found BOUNDARY_DIRECTION_HALF_WINDOW_KM before and after
+ * the edge (clamped at the boundary ends), projected onto the tangent plane at the edge midpoint.
+ * The sign of the direction is arbitrary.
+ */
+function computeBoundaryDirections(boundary: PlateBoundary): Map<BoundaryEdge, THREE.Vector3> {
+  const edges = Array.from(boundary.iterateEdges());
+  const midpoints = edges.map(edgeMidpoint);
+
+  // Arc length of each edge midpoint along the boundary
+  const arcLength: number[] = [0];
+  for (let i = 1; i < edges.length; i++) {
+    arcLength.push(arcLength[i - 1] + midpoints[i].angleTo(midpoints[i - 1]));
+  }
+
+  const halfWindow = kmToDistance(BOUNDARY_DIRECTION_HALF_WINDOW_KM);
+  const directions = new Map<BoundaryEdge, THREE.Vector3>();
+  let first = 0;
+  let last = 0;
+
+  for (let i = 0; i < edges.length; i++) {
+    while (arcLength[i] - arcLength[first] > halfWindow) {
+      first++;
+    }
+    while (last + 1 < edges.length && arcLength[last + 1] - arcLength[i] <= halfWindow) {
+      last++;
+    }
+
+    const mid = midpoints[i];
+    let direction = new THREE.Vector3().subVectors(midpoints[last], midpoints[first]);
+    if (direction.lengthSq() < 1e-20) {
+      const he = edges[i].halfedge;
+      direction = new THREE.Vector3().subVectors(he.twin.vertex.position, he.vertex.position);
+    }
+    direction.projectOnPlane(mid).normalize();
+    directions.set(edges[i], direction);
+  }
+
+  return directions;
+}
+
+/**
+ * Classifies a boundary edge from the relative motion of its two plates.
+ *
+ * The relative velocity v_twin - v_this is evaluated at the edge midpoint from the two
+ * plate rotations, then split into its component normal to the boundary direction
+ * (positive = plates moving apart) and its component along it:
+ * - INACTIVE: relative velocity below INACTIVE_THRESHOLD * max tile motion
+ * - CONVERGENT / DIVERGENT: normal component >= tangential component (obliquity <= 45 degrees),
+ *   by the sign of the normal component
+ * - TRANSFORM: tangential component > normal component
+ *
+ * @param direction Boundary direction at this edge (see computeBoundaryDirections)
+ */
+function caracterizeBoundaryEdge(tectonicSystem: TectonicSystem, bEdge: BoundaryEdge, direction: THREE.Vector3): void {
+  const he = bEdge.halfedge;
   const tile = tectonicSystem.edge2TileMap.get(he);
-  const twinTile = tectonicSystem.edge2TileMap.get(twinHe);
+  const twinTile = tectonicSystem.edge2TileMap.get(he.twin);
 
   if (!tile || !twinTile) {
     console.warn("Could not find tiles for boundary halfedge", he.id);
@@ -193,81 +225,40 @@ function caracterizeBoundaryEdge(tectonicSystem: TectonicSystem, bEdge: Boundary
     return;
   }
 
-  // Get edge midpoint on the sphere surface
-  const edgeMidpoint = new THREE.Vector3()
-    .addVectors(he.vertex.position, twinHe.vertex.position)
-    .multiplyScalar(0.5)
-    .normalize();
+  const mid = edgeMidpoint(bEdge);
 
-  // Compute tangent direction (along the boundary edge, projected onto sphere surface)
-  const edgeVec = new THREE.Vector3().subVectors(twinHe.vertex.position, he.vertex.position);
-  // Project onto tangent plane at midpoint to get proper spherical tangent
-  const tangentDir = edgeVec.clone()
-    .sub(edgeMidpoint.clone().multiplyScalar(edgeVec.dot(edgeMidpoint)))
-    .normalize();
-
-  // Compute normal direction (perpendicular to boundary, in tangent plane)
-  // This points from tile toward twinTile
-  const normalDir = new THREE.Vector3().crossVectors(edgeMidpoint, tangentDir).normalize();
-
-  // Verify normal points from tile to twinTile (flip if needed)
+  // Normal in the tangent plane, pointing from tile toward twinTile
+  const normalDir = new THREE.Vector3().crossVectors(mid, direction).normalize();
   const tileToTwin = new THREE.Vector3().subVectors(twinTile.centroid, tile.centroid);
   if (normalDir.dot(tileToTwin) < 0) {
     normalDir.negate();
   }
 
-  // Compute relative velocity: v_twinTile - v_tile
-  // Positive normal component means plates moving apart (divergent)
-  // Negative normal component means plates approaching (convergent)
-  const relativeVelocity = new THREE.Vector3().subVectors(twinTile.motionVec, tile.motionVec);
+  const relativeVelocity = plateVelocityAt(twinTile.plate, mid).sub(plateVelocityAt(tile.plate, mid));
 
-  // Project relative velocity onto tangent plane at boundary
-  const relVelProjected = relativeVelocity.clone()
-    .sub(edgeMidpoint.clone().multiplyScalar(relativeVelocity.dot(edgeMidpoint)));
-
-  const relVelMagnitude = relVelProjected.length();
-
-  // Check for inactive boundary (negligible relative motion)
   const maxMotion = tectonicSystem.motionStatistics?.max ?? 1;
-  if (relVelMagnitude < INACTIVE_THRESHOLD * maxMotion) {
+  if (relativeVelocity.length() < INACTIVE_THRESHOLD * maxMotion) {
     bEdge.rawType = BoundaryType.INACTIVE;
     return;
   }
 
-  // Decompose relative velocity into normal and tangential components
-  const normalComponent = relVelProjected.dot(normalDir);
-  const tangentialComponent = relVelProjected.dot(tangentDir);
+  const normalComponent = relativeVelocity.dot(normalDir);
+  const tangentialComponent = relativeVelocity.dot(direction);
 
-  // Use the ratio of components to determine boundary type
-  // This is equivalent to computing the obliquity angle
-  const absNormal = Math.abs(normalComponent);
-  const absTangent = Math.abs(tangentialComponent);
-
-  // Compute obliquity: ratio tells us the dominant motion direction
-  // When absNormal >> absTangent: motion is perpendicular to boundary
-  // When absTangent >> absNormal: motion is parallel to boundary
-
-  if (absNormal > absTangent * OBLIQUITY_THRESHOLD) {
-    // Normal component dominates - convergent or divergent
-    if (normalComponent < 0) {
-      // Plates approaching (twinTile moving toward tile relative to tile)
-      bEdge.rawType = BoundaryType.CONVERGENT;
-    } else {
-      // Plates separating
-      bEdge.rawType = BoundaryType.DIVERGENT;
-    }
-  } else if (absTangent > absNormal * OBLIQUITY_THRESHOLD) {
-    // Tangential component dominates - transform
-    bEdge.rawType = BoundaryType.TRANSFORM;
+  if (Math.abs(normalComponent) >= Math.abs(tangentialComponent)) {
+    bEdge.rawType = normalComponent < 0 ? BoundaryType.CONVERGENT : BoundaryType.DIVERGENT;
   } else {
-    // Oblique boundary - classify by dominant component
-    // In real tectonics, oblique boundaries are common (e.g., oblique subduction)
-    // We classify by the larger component
-    if (absNormal >= absTangent) {
-      bEdge.rawType = normalComponent < 0 ? BoundaryType.CONVERGENT : BoundaryType.DIVERGENT;
-    } else {
-      bEdge.rawType = BoundaryType.TRANSFORM;
-    }
+    bEdge.rawType = BoundaryType.TRANSFORM;
+  }
+}
+
+/**
+ * Classifies all edges of a boundary (see caracterizeBoundaryEdge).
+ */
+function caracterizeBoundary(tectonicSystem: TectonicSystem, boundary: PlateBoundary): void {
+  const directions = computeBoundaryDirections(boundary);
+  for (const [bEdge, direction] of directions) {
+    caracterizeBoundaryEdge(tectonicSystem, bEdge, direction);
   }
 }
 
@@ -519,6 +510,8 @@ export {
   computeNetRotation,
   computeTectonicDynamics,
   caracterizeBoundaryEdge,
+  caracterizeBoundary,
+  computeBoundaryDirections,
   computeConvergentDominance,
   computeTransformSlide,
   enforceZeroNetRotationOnPlates,
