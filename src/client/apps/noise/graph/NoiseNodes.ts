@@ -563,22 +563,27 @@ export class SinNode extends CurveNode {
   }
 }
 
-/** sign(x) |x|^Exponent. */
+/** sign(x) |x|^k; a missing k takes the value of the Exponent slider. */
 export class PowerNode extends CurveNode {
   static title = 'Power';
   protected readonly xRange: [number, number] = [0, 1];
 
   constructor(title?: string) {
     super(title ?? PowerNode.title);
+    this.addInput('k', ANY_VALUE);
     this.addSlider('Exponent', 2.0, 0.1, 8.0, 2);
+  }
+
+  protected missingInput(ctx: NodeCompileContext, slot: number): GlslValue {
+    return slot === 1 ? this.widgetConstant(ctx, 'Exponent') : ZERO;
   }
 
   protected curve(x: number): number {
     return Math.sign(x) * Math.abs(x) ** this.widgetValue('Exponent');
   }
 
-  protected op([x]: string[], ctx: NodeCompileContext): string {
-    return `d_pow(${x}, ${this.widgetUniform(ctx, 'Exponent')})`;
+  protected op([x, k]: string[]): string {
+    return `d_pow(${x}, ${k})`;
   }
 }
 

@@ -57,6 +57,7 @@ import {
   BIOME_EDGE_NOISE_KM_RANGE,
   BIOME_NOISE_TYPES,
   BIOME_TRANSITION_KM_RANGE,
+  NOISE_TYPE_RIFT,
   type TerrainParams,
 } from '../../shared/terrain/TerrainParams';
 import { WORLD_RADIUS_KM } from '../../shared/world/World';
@@ -255,8 +256,10 @@ export class TerrainPatchBaker {
       uBiomeNoiseAmp:         { value: new Array<number>(BIOME_NOISE_TYPES.length).fill(1) },
       uRiftWidth:             { value: new THREE.Vector2(0.1, 0.1) },
       uRiftSteepness:         { value: new THREE.Vector2(1, 1) },
-      uRiftRelief:            { value: 0 },
-      uRiftReliefNoise:       { value: new THREE.Vector4(3, 3, 2, 0.1) },
+      uRiftDepth:             { value: new THREE.Vector2(1, 1) },
+      uRiftCellFreq:          { value: 1 },
+      uRiftLevels:            { value: 1 },
+      uRiftRelief:            { value: 1 },
       uBiomeLandFloor:        { value: 0 },
       uBiomeSeaRaw:           { value: 0 },
       uPaintEnabled:          { value: 0 },
@@ -465,11 +468,14 @@ export class TerrainPatchBaker {
     u.uBiomeNoiseLacunarity.value = slotParams.map((p) => p.lacunarity);
     u.uBiomeNoiseGain.value       = slotParams.map((p) => p.gain);
     u.uBiomeNoiseAmp.value        = slotParams.map((p) => p.amp);
-    const relief = params.fractalNoiseParams;
     (u.uRiftWidth.value as THREE.Vector2).set(params.riftWidthMinKm, params.riftWidthMaxKm).divideScalar(params.kmPerUnit);
     (u.uRiftSteepness.value as THREE.Vector2).set(params.riftSteepnessMin, params.riftSteepnessMax);
+    // km → noise units: elevation = 0.5 · amp · noise.
+    const riftKmPerUnit = params.elevationAmplitudeKm * 0.5 * params.collectionNoiseParams[NOISE_TYPE_RIFT].amp;
+    (u.uRiftDepth.value as THREE.Vector2).set(params.riftDepthMinKm, params.riftDepthMaxKm).divideScalar(riftKmPerUnit);
+    u.uRiftCellFreq.value = params.kmPerUnit / params.riftSpacingKm;
+    u.uRiftLevels.value = params.riftLevels;
     u.uRiftRelief.value = params.riftPlateauRelief;
-    (u.uRiftReliefNoise.value as THREE.Vector4).set(relief.freq, relief.octaves, relief.lacunarity, relief.gain);
 
     u.uErosionEnabled.value        = params.erosionEnabled ? 1 : 0;
     u.uErosionOctaves.value        = params.erosionOctaves;

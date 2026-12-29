@@ -126,9 +126,6 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
     P.noiseType = Number(value);
     Object.assign(octaveParams, P.octaveNoiseParams);
     for (const b of octave) b.refresh();
-    frequency.refresh();
-    riftParams.spacingKm = P.kmPerUnit / P.octaveNoiseParams.freq;
-    for (const b of rift) b.refresh();
     updateVisibility();
     upd.elevation();
   });
@@ -149,7 +146,7 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
   const std: { hidden: boolean }[]     = [];
   const octave: { hidden: boolean; refresh(): void }[] = [];
   const gauss: { hidden: boolean }[]   = [];
-  const rift: { hidden: boolean; refresh(): void }[] = [];
+  const rift: { hidden: boolean }[]    = [];
   const paintable = (b: { element: HTMLElement }, id: PaintLayerId) => attachPaintIcon(b.element, id, paint);
 
   // ── Pattern ───────────────────────────────────────────────────────────────
@@ -159,25 +156,27 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
     pattern.addBinding(P.noiseParams, 'octaves',    { label: 'Octaves',    min: 1,   max: 8,    step: 1   }).on('change', upd.elevation),
     pattern.addBinding(P.noiseParams, 'lacunarity', { label: 'Lacunarity', min: 1.0, max: 4.0,  step: 0.1 }).on('change', upd.elevation),
   );
-  const frequency = pattern.addBinding(octaveParams, 'freq', { label: 'Frequency', min: 0.1, max: 10.0, step: 0.1 })
-    .on('change', setOctaveParam('freq'));
+  octave.push(
+    pattern.addBinding(octaveParams, 'freq',       { label: 'Frequency',  min: 0.1, max: 10.0, step: 0.1 }).on('change', setOctaveParam('freq')),
+    pattern.addBinding(octaveParams, 'octaves',    { label: 'Octaves',    min: 1,   max: 8,    step: 1   }).on('change', setOctaveParam('octaves')),
+    pattern.addBinding(octaveParams, 'lacunarity', { label: 'Lacunarity', min: 1.0, max: 4.0,  step: 0.1 }).on('change', setOctaveParam('lacunarity')),
+  );
   const riftParams = {
-    spacingKm:     P.kmPerUnit / P.octaveNoiseParams.freq,
-    widthMinKm:    P.riftWidthMinKm,
-    widthMaxKm:    P.riftWidthMaxKm,
-    steepnessMin:  P.riftSteepnessMin,
-    steepnessMax:  P.riftSteepnessMax,
+    spacingKm:    P.riftSpacingKm,
+    levels:       P.riftLevels,
+    widthMinKm:   P.riftWidthMinKm,
+    widthMaxKm:   P.riftWidthMaxKm,
+    steepnessMin: P.riftSteepnessMin,
+    steepnessMax: P.riftSteepnessMax,
+    depthMinKm:   P.riftDepthMinKm,
+    depthMaxKm:   P.riftDepthMaxKm,
     plateauRelief: P.riftPlateauRelief,
   };
   rift.push(
     pattern.addBinding(riftParams, 'spacingKm', { label: 'Rift spacing (km)', min: 10, max: 1000, step: 1 })
-      .on('change', ({ value }) => { P.octaveNoiseParams.freq = P.kmPerUnit / value; octaveParams.freq = P.octaveNoiseParams.freq; upd.elevation(); }),
-  );
-  octave.push(
-    pattern.addBinding(octaveParams, 'octaves',    { label: 'Octaves',    min: 1,   max: 8,    step: 1   }).on('change', setOctaveParam('octaves')),
-    pattern.addBinding(octaveParams, 'lacunarity', { label: 'Lacunarity', min: 1.0, max: 4.0,  step: 0.1 }).on('change', setOctaveParam('lacunarity')),
-  );
-  rift.push(
+      .on('change', ({ value }) => { P.riftSpacingKm = value; upd.elevation(); }),
+    pattern.addBinding(riftParams, 'levels', { label: 'Rift levels', min: 1, max: 4, step: 1 })
+      .on('change', ({ value }) => { P.riftLevels = value; upd.elevation(); }),
     pattern.addBinding(riftParams, 'widthMinKm', { label: 'Rift width min (km)', min: 1, max: 150, step: 1 })
       .on('change', ({ value }) => { P.riftWidthMinKm = value; upd.elevation(); }),
     pattern.addBinding(riftParams, 'widthMaxKm', { label: 'Rift width max (km)', min: 1, max: 150, step: 1 })
@@ -186,6 +185,10 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
       .on('change', ({ value }) => { P.riftSteepnessMin = value; upd.elevation(); }),
     pattern.addBinding(riftParams, 'steepnessMax', { label: 'Wall steepness max', min: 0.5, max: 8, step: 0.1 })
       .on('change', ({ value }) => { P.riftSteepnessMax = value; upd.elevation(); }),
+    pattern.addBinding(riftParams, 'depthMinKm', { label: 'Rift depth min (km)', min: 0, max: 5, step: 0.05 })
+      .on('change', ({ value }) => { P.riftDepthMinKm = value; upd.elevation(); }),
+    pattern.addBinding(riftParams, 'depthMaxKm', { label: 'Rift depth max (km)', min: 0, max: 5, step: 0.05 })
+      .on('change', ({ value }) => { P.riftDepthMaxKm = value; upd.elevation(); }),
     pattern.addBinding(riftParams, 'plateauRelief', { label: 'Plateau relief', min: 0, max: 1, step: 0.05 })
       .on('change', ({ value }) => { P.riftPlateauRelief = value; upd.elevation(); }),
   );
@@ -225,7 +228,6 @@ export function addElevationSection(folder: FolderApi, ctx: GUIContext): void {
     for (const b of octave)  b.hidden = !isOctave();
     for (const b of gauss)   b.hidden = !isGaussian();
     for (const b of rift)    b.hidden = !isRift();
-    frequency.hidden = !isOctave() || isRift();
   };
   updateVisibility();
 

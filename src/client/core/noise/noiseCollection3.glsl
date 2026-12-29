@@ -20,9 +20,9 @@
 //     Normalised, band-limited octave sum of gabor3 or worley3, each
 //     octave rotated and shifted.  Returns vec4(value, gradient).
 //
-//   float riftNoise3(vec3 p, vec3 up, float freq, int octaves, float lacunarity,
-//                    float gain, float texelSize)
-//     Rift profile: 1 on the plateau, 0 on the rift lines, plus the relief.
+//   vec4 riftNoise3(vec3 p, vec3 up, float freq, int octaves, float lacunarity,
+//                   float gain, float texelSize)
+//     Fractal noise cut by rift trenches.  Returns vec4(value, gradient).
 //
 //   bool collectionHasGradient(int type)
 //     Whether collectionNoise3 returns the gradient of the type.
@@ -36,7 +36,7 @@
 // Requires in scope:
 //   hash33, terrainBandWeight, FractalNoise3 — from fractalNoise3.glsl
 //
-// Uniforms (rift): uRiftWidth, uRiftSteepness, uRiftRelief, uRiftReliefNoise.
+// Uniforms (rift): uRiftCellFreq, uRiftLevels, uRiftWidth, uRiftSteepness, uRiftDepth, uRiftRelief.
 
 // Keep in sync with TerrainParams.ts.
 #define NOISE_GABOR  7
@@ -45,10 +45,12 @@
 #define NOISE_STONE  11
 #define NOISE_RIFT   13
 
+uniform float uRiftCellFreq;     // 1 / rift cell size (terrain units)
+uniform int   uRiftLevels;       // rift levels (branches)
 uniform vec2  uRiftWidth;        // min, max (terrain units)
 uniform vec2  uRiftSteepness;    // min, max
-uniform float uRiftRelief;
-uniform vec4  uRiftReliefNoise;  // freq, octaves, lacunarity, gain of the relief fractal noise
+uniform vec2  uRiftDepth;        // min, max (noise units)
+uniform float uRiftRelief;       // share of the fractal noise kept on the plateaus and in the rifts
 
 // ── Lattice noises ───────────────────────────────────────────────────────────
 
@@ -126,87 +128,102 @@ vec4 octaveNoise3(int type, vec3 p, float freq, int octaves, float lacunarity, f
 
 // Displacement of the rift cells by the warp noise, in rift cells.
 #define RIFT_WARP 0.3
+// Each rift level: cells and width ÷ RIFT_LEVEL_LACUNARITY, depth × RIFT_LEVEL_GAIN.
+#define RIFT_LEVEL_LACUNARITY 2.0
+#define RIFT_LEVEL_GAIN 0.5
+
+// Jitter of the Voronoi points in their lattice cell.
+#define RIFT_JITTER 0.5
 
 // Distance from q (cell units) to the nearest edge of the Voronoi cells of
-// one jittered point per lattice cell, along the surface of normal `up`.
-float _riftCellEdge(vec3 q, vec3 up) {
+// one jittered point per lattice cell, estimated as (F2 - F1) / 2 (distances
+// to the two nearest points), and its gradient with respect to q along the
+// surface of normal `up`.
+vec4 _riftCellEdge(vec3 q, vec3 up) {
   vec3  cell = floor(q);
   vec3  f    = q - cell;
-  vec3  mr   = vec3(0.0);
-  float md   = 1e6;
+  float d1 = 1e6, d2 = 1e6;
+  vec3  r1 = vec3(1.0), r2 = vec3(1.0);
   for (int i = 0; i < 27; i++) {
     vec3  g = vec3(float(i % 3 - 1), float((i / 3) % 3 - 1), float(i / 9 - 1));
-    vec3  r = g + 0.5 + 0.4 * hash33(cell + g) - f;
+    vec3  r = g + 0.5 + RIFT_JITTER * hash33(cell + g) - f;
     float d = dot(r, r);
-    if (d < md) { md = d; mr = r; }
+    if (d < d1)      { d2 = d1; r2 = r1; d1 = d; r1 = r; }
+    else if (d < d2) { d2 = d; r2 = r; }
   }
-  float edge = 1e6;
-  for (int i = 0; i < 27; i++) {
-    vec3 g  = vec3(float(i % 3 - 1), float((i / 3) % 3 - 1), float(i / 9 - 1));
-    vec3 r  = g + 0.5 + 0.4 * hash33(cell + g) - f;
-    vec3 dr = r - mr;
-    if (dot(dr, dr) < 1e-6) continue;
-    vec3  n     = normalize(dr);
-    float along = length(n - up * dot(n, up));
-    edge = min(edge, dot(0.5 * (mr + r), n) / max(along, 0.2));
-  }
-  return edge;
+  float l1   = sqrt(d1);
+  float l2   = sqrt(d2);
+  vec3  grad = 0.5 * (r1 / l1 - r2 / l2);
+  return vec4(0.5 * (l2 - l1), grad - up * dot(grad, up));
 }
 
-// Rifts along the edges of Voronoi cells of size 1 / freq, warped by a
-// fractal noise.  Each octave adds cells smaller by `lacunarity`, rifts
-// narrower by `lacunarity` and shallower by `gain`, present only near the
-// rifts of the octaves before.  Trench profile: smoothstep(0, 1, t^steepness),
-// t = distance to the edge / width.  Width and steepness vary between their
-// min and max with two single-octave noises at the rift frequency, at shifted
-// positions.  The relief is the fractal noise uRiftReliefNoise times uRiftRelief.
-float riftNoise3(vec3 p, vec3 up, float freq, int octaves, float lacunarity, float gain, float texelSize) {
-  float tw        = smoothstep(-0.5, 0.5, FractalNoise3(p + vec3(19.1, 7.3, 43.7), freq, 1, 2.0, 0.5, texelSize).x);
-  float ts        = smoothstep(-0.5, 0.5, FractalNoise3(p + vec3(37.9, 23.5, 5.1), freq, 1, 2.0, 0.5, texelSize).x);
-  float width     = mix(uRiftWidth.x, uRiftWidth.y, tw);
-  float steepness = mix(uRiftSteepness.x, uRiftSteepness.y, ts);
+// The fractal noise f times uRiftRelief, cut by trenches along the edges of Voronoi cells
+// of size 1 / uRiftCellFreq, warped by a fractal noise at half the cell size.
+// Each of the uRiftLevels levels has its own lattice orientation; the next
+// level has cells and rifts smaller by RIFT_LEVEL_LACUNARITY, shallower by
+// RIFT_LEVEL_GAIN, present only near the rifts of the levels before.  The
+// levels stop once the rift width is below the texel.
+// Trench: depth · (1 - h), h = smoothstep(0, 1, t^steepness),
+// t = distance to the edge / width.  Width, steepness and depth vary between
+// their min and max with the value and two slope components of one
+// single-octave noise at the cell frequency.
+// Returns vec4(value, gradient); the gradient of the trenches leaves out the
+// warp and the variations.
+vec4 riftNoise3(vec3 p, vec3 up, float freq, int octaves, float lacunarity, float gain, float texelSize) {
+  vec4 base = FractalNoise3(p, freq, octaves, lacunarity, gain, texelSize);
 
-  vec3 warp = vec3(FractalNoise3(p + vec3(5.3, 47.1, 29.7), 2.0 * freq, 3, 2.0, 0.5, texelSize).x,
-                   FractalNoise3(p + vec3(41.2, 3.7, 17.9), 2.0 * freq, 3, 2.0, 0.5, texelSize).x,
-                   FractalNoise3(p + vec3(11.6, 29.3, 53.1), 2.0 * freq, 3, 2.0, 0.5, texelSize).x);
+  float cf        = uRiftCellFreq;
+  vec4  vn        = FractalNoise3(p + vec3(19.1, 7.3, 43.7), cf, 1, 2.0, 0.5, texelSize);
+  float width     = mix(uRiftWidth.x, uRiftWidth.y, smoothstep(-0.5, 0.5, vn.x));
+  float steepness = mix(uRiftSteepness.x, uRiftSteepness.y, smoothstep(-1.0, 1.0, vn.y / cf));
+  float depth     = mix(uRiftDepth.x, uRiftDepth.y, smoothstep(-1.0, 1.0, vn.z / cf));
+
+  vec3 warp = vec3(FractalNoise3(p + vec3(5.3, 47.1, 29.7), 2.0 * cf, 3, 2.0, 0.5, texelSize).x,
+                   FractalNoise3(p + vec3(41.2, 3.7, 17.9), 2.0 * cf, 3, 2.0, 0.5, texelSize).x,
+                   FractalNoise3(p + vec3(11.6, 29.3, 53.1), 2.0 * cf, 3, 2.0, 0.5, texelSize).x);
   warp -= up * dot(warp, up);
-  vec3 pw = p + RIFT_WARP * warp / freq;
+  vec3 pw = p + RIFT_WARP * warp / cf;
 
-  float rift  = 1.0;
-  float near  = 1.0;
-  float nf    = freq;
-  float wd    = width;
-  float depth = 1.0;
-  for (int i = 0; i < octaves; i++) {
-    float d = _riftCellEdge(pw * nf, up) / nf;
-    float h = smoothstep(0.0, 1.0, pow(clamp(d / wd, 0.0, 1.0), steepness));
+  const mat3 ROTATION = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
+  mat3  m    = mat3(1.0);
+  vec4  rift = vec4(0.0);
+  float near = 1.0;
+  float nf   = cf;
+  float wd   = width;
+  for (int i = 0; i < uRiftLevels; i++) {
     float band = terrainBandWeight(2.0 * wd, texelSize);
-    rift  = min(rift, 1.0 - depth * near * band * (1.0 - h));
-    near *= 1.0 - smoothstep(0.0, 1.0 / (nf * lacunarity), d);
-    nf    *= lacunarity;
-    wd    /= lacunarity;
-    depth *= gain;
+    if (band <= 0.0) break;
+    vec4  e  = _riftCellEdge(m * pw * nf, m * up);
+    float d  = e.x / nf;
+    float t  = clamp(d / wd, 0.0, 1.0);
+    float ts = pow(t, steepness);
+    float h  = ts * ts * (3.0 - 2.0 * ts);
+    float dh = (t > 0.0 && t < 1.0) ? 6.0 * ts * (1.0 - ts) * steepness * ts / t / wd : 0.0;
+    float k  = depth * near * band;
+    float level = -k * (1.0 - h);
+    if (level < rift.x) rift = vec4(level, k * dh * (transpose(m) * e.yzw));
+    near  *= 1.0 - smoothstep(0.0, 1.0 / (nf * RIFT_LEVEL_LACUNARITY), d);
+    nf    *= RIFT_LEVEL_LACUNARITY;
+    wd    /= RIFT_LEVEL_LACUNARITY;
+    depth *= RIFT_LEVEL_GAIN;
+    m      = ROTATION * m;
   }
-
-  vec4  rn     = uRiftReliefNoise;
-  float relief = FractalNoise3(p, rn.x, int(rn.y), rn.z, rn.w, texelSize).x;
-  return rift + uRiftRelief * relief;
+  return uRiftRelief * base + rift;
 }
 
 // ── Terrain noise types ──────────────────────────────────────────────────────
 
 bool collectionHasGradient(int type) {
-  return type < NOISE_CURL;
+  return type < NOISE_CURL || type == NOISE_RIFT;
 }
 
 vec4 _collectionRaw3(int type, vec3 p, vec3 up, float freq, int octaves, float lacunarity,
                      float gain, float texelSize) {
+  if (type == NOISE_RIFT) {
+    return riftNoise3(p, up, freq, octaves, lacunarity, gain, texelSize);
+  }
   if (collectionHasGradient(type)) {
     return octaveNoise3(type, p, freq, octaves, lacunarity, gain, texelSize);
-  }
-
-  if (type == NOISE_RIFT) {
-    return vec4(riftNoise3(p, up, freq, octaves, lacunarity, gain, texelSize), 0.0, 0.0, 0.0);
   }
 
   // Slopes of the octaves summed with the weights gain^i, along the surface.
@@ -232,7 +249,7 @@ vec2 _collectionRange(int type) {
   if (type == NOISE_GABOR)         return vec2(0.0,  0.5);
   if (type == NOISE_WORLEY)        return vec2(0.48, 1.15);
   if (type == NOISE_CURL)          return vec2(0.63, 0.6);
-  if (type == NOISE_RIFT)          return vec2(1.0,  0.6);
+  if (type == NOISE_RIFT)          return vec2(0.0,  1.0);
   return vec2(0.07, 1.8);   // stone
 }
 

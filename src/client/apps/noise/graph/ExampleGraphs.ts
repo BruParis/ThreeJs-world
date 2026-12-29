@@ -12,10 +12,7 @@
  *   gabor        the Gabor noise block
  *   worley       the Worley noise block
  *
- *   rift         |f| is low along the zero lines of a fractal noise f;
- *                |f|(q + Shift · f · slope of f) narrows these lines into
- *                trenches (f · slope of f is half the slope of f²), and a
- *                smoothstep flattens the ground between them
+ *   rift         the Rift noise of the terrain (buildRift)
  */
 
 import { LGraph, LGraphGroup, LiteGraph } from '@comfyorg/litegraph';
@@ -362,7 +359,7 @@ function addSlopeNoise(graph: LGraph, octaves: number, gain: number) {
   q.connect(0, fractal, 0);
   fractal.connect(1, slope, 0);
   frequency.connect(0, slope, 1);
-  return { q, fractal, slope };
+  return { q, slope };
 }
 
 function buildCurl(graph: LGraph): void {
@@ -406,26 +403,203 @@ function buildWorley(graph: LGraph): void {
   range.connect(0, output, 0);
 }
 
+/**
+ * The Rift noise of the terrain (noiseCollection3.glsl riftNoise3) in blocks,
+ * in cell units (q = Cell frequency · position):
+ *   base         the fractal noise f at the position, as in the Basic example
+ *   warp         q + 0.3 · (two fractal noises at 2 cells⁻¹)
+ *   variations   one single-octave noise: value → width, slope x → steepness,
+ *                slope y → depth, each between its min and max
+ *   level loop   Loop 1, Steps = levels: Voronoi edges of cells of size
+ *                1 / scale, distance d ≈ (F2 - F1) / 2 / scale; trench
+ *                depth · near · (1 - smoothstep(0, 1, (d / width)^steepness));
+ *                next level: scale × 2, width ÷ 2, depth × 0.5,
+ *                near × (1 - smoothstep(0, 1, d · next scale))
+ *   output       Plateau relief · f + rift (the deepest trench, negative)
+ * Unlike the shader, the levels share the lattice orientation.
+ */
 function buildRift(graph: LGraph): void {
-  const { q, fractal, slope } = addSlopeNoise(graph, 2, 0.3);
-  const f2Slope  = addNode(graph, NODE_TYPES.multiply, 1180, 60, {}, 'f · slope');
-  const shift    = addNode(graph, NODE_TYPES.scaleOffset, 1380, 60, { Scale: 1.5 }, 'Shift');
-  const warped   = addNode(graph, NODE_TYPES.add, 1660, 60, {}, 'q + shift');
-  const fractal2 = addNode(graph, NODE_TYPES.fractal, 1860, 60, { Frequency: 1, Octaves: 2, Gain: 0.3 });
-  const rift     = addNode(graph, NODE_TYPES.abs, 2140, 60, {}, '|f|');
-  const plateau  = addNode(graph, NODE_TYPES.smoothstep, 2340, 60, { 'Edge 0': 0, 'Edge 1': 0.1 }, 'Plateau');
-  const range    = addNode(graph, NODE_TYPES.scaleOffset, 2620, 60, { Scale: 2, Offset: -1 }, '[0, 1] → [-1, 1]');
-  const output   = addNode(graph, NODE_TYPES.output, 2900, 60);
-  fractal.connect(0, f2Slope, 0);
-  slope.connect(0, f2Slope, 1);
-  f2Slope.connect(0, shift, 0);
+  const node = (type: string, widgets: Record<string, number> = {}, title?: string) =>
+    addNode(graph, type, 0, 0, widgets, title);
+  const T = NODE_TYPES;
+
+  // Parameters.
+  const position  = node(T.position);
+  const frequency = node(T.constant, { Value: 4 }, 'Cell frequency');
+  const q         = node(T.multiply, {}, 'q');
+  const lac       = node(T.constant, { Value: 2 }, 'Level lacunarity');
+  const gain      = node(T.constant, { Value: 0.5 }, 'Level gain');
+  const zero      = node(T.constant, { Value: 0 }, 'Zero');
+  const one       = node(T.constant, { Value: 1 }, 'One');
+  const widthMin  = node(T.constant, { Value: 0.06 }, 'Width min (cells)');
+  const widthMax  = node(T.constant, { Value: 0.18 }, 'Width max (cells)');
+  const steepMin  = node(T.constant, { Value: 1 }, 'Steepness min');
+  const steepMax  = node(T.constant, { Value: 4 }, 'Steepness max');
+  const depthMin  = node(T.constant, { Value: 0.3 }, 'Depth min');
+  const depthMax  = node(T.constant, { Value: 0.8 }, 'Depth max');
+  const relief    = node(T.constant, { Value: 0.5 }, 'Plateau relief');
+
+  // Base fractal noise.
+  const base = node(T.fractal, {}, 'Base');
+
+  // Warp of the cells.
+  const seedX  = node(T.rng, { Seed: 21 });
+  const warpX  = node(T.fractal, { Frequency: 2, Octaves: 3, Gain: 0.5 });
+  const seedY  = node(T.rng, { Seed: 22 });
+  const warpY  = node(T.fractal, { Frequency: 2, Octaves: 3, Gain: 0.5 });
+  const warp   = node(T.vec2, {}, 'Warp');
+  const warpS  = node(T.scaleOffset, { Scale: 0.3 }, 'Warp amount');
+  const warped = node(T.add, {}, 'Warped q');
+
+  // Variations: one noise, value and slope.
+  const seedV = node(T.rng, { Seed: 11 });
+  const varN  = node(T.fractal, { Frequency: 1, Octaves: 1 }, 'Variation noise');
+  const tW    = node(T.smoothstep, { 'Edge 0': -0.5, 'Edge 1': 0.5 });
+  const width = node(T.mix, {}, 'Width');
+  const split = node(T.split);
+  const tS    = node(T.smoothstep, { 'Edge 0': -1, 'Edge 1': 1 });
+  const steep = node(T.mix, {}, 'Steepness');
+  const tD    = node(T.smoothstep, { 'Edge 0': -1, 'Edge 1': 1 });
+  const depth = node(T.mix, {}, 'Depth');
+
+  // Loop states: one rift level per step.
+  const loop = (title: string) => node(T.loopBack, { Loop: 1, Steps: 3 }, title);
+  const lbRift  = loop('Rift');
+  const lbNear  = loop('Near');
+  const lbScale = loop('Scale');
+  const lbWidth = loop('Width');
+  const lbDepth = loop('Depth');
+
+  // One level: distance to the cell edges.
+  const scaledQ = node(T.multiply, {}, 'q × scale');
+  const voronoi = node(T.voronoi, { Frequency: 1 });
+  const edge    = node(T.scaleOffset, { Scale: 0.5 }, 'Distance to edge');
+  const dist    = node(T.divide, {}, 'd (cells)');
+
+  // One level: trench.
+  const t     = node(T.divide, {}, 't');
+  const tc    = node(T.clamp, { Min: 0, Max: 1 });
+  const tPow  = node(T.power, {}, 't^steepness');
+  const h     = node(T.smoothstep, { 'Edge 0': 0, 'Edge 1': 1 });
+  const hm1   = node(T.scaleOffset, { Scale: 1, Offset: -1 }, 'h - 1');
+  const dNear = node(T.multiply, {}, 'depth × near');
+  const level = node(T.multiply, {}, 'Trench');
+  const riftN = node(T.min, {}, 'Rift');
+
+  // One level: next level.
+  const scaleN = node(T.multiply, {}, 'Scale × lacunarity');
+  const widthN = node(T.divide, {}, 'Width ÷ lacunarity');
+  const depthN = node(T.multiply, {}, 'Depth × gain');
+  const u      = node(T.multiply, {}, 'd × next scale');
+  const reach  = node(T.smoothstep, { 'Edge 0': 0, 'Edge 1': 1 });
+  const far    = node(T.scaleOffset, { Scale: -1, Offset: 1 }, '1 - reach');
+  const nearN  = node(T.multiply, {}, 'Near');
+
+  // Output.
+  const damped = node(T.multiply, {}, 'Plateau relief · base');
+  const sum    = node(T.add, {}, 'Base + rift');
+  const output = node(T.output);
+
+  const layout = new GroupLayout(graph);
+  layout.group('Parameters', COLORS.input,
+    [[position, frequency, q], [lac, gain], [zero, one], [widthMin, widthMax], [steepMin, steepMax],
+     [depthMin, depthMax], [relief]]);
+  layout.nextColumn();
+  layout.group('Base fractal noise', COLORS.start, [[base]]);
+  layout.group('Warp of the cells', COLORS.start, [[seedX, warpX], [seedY, warpY], [warp, warpS, warped]]);
+  layout.group('Width, steepness, depth: one noise, between min and max', COLORS.start,
+    [[seedV, varN, tW, width], [split, tS, steep], [tD, depth]]);
+  layout.nextColumn();
+  layout.group('Level loop state (Loop 1, Steps = levels)', COLORS.loop,
+    [[lbRift, lbNear], [lbScale, lbWidth], [lbDepth]]);
+  layout.nextColumn();
+  layout.group('Level: distance to the Voronoi cell edges', COLORS.octave, [[scaledQ, voronoi], [edge, dist]]);
+  layout.group('Level: trench', COLORS.octave, [[t, tc, tPow, h], [hm1, dNear, level, riftN]]);
+  layout.group('Level: next level (finer, narrower, shallower, near these rifts)', COLORS.octave,
+    [[scaleN, widthN, depthN], [u, reach, far, nearN]]);
+  layout.nextColumn();
+  layout.group('Output', COLORS.output, [[damped, sum, output]]);
+
+  position.connect(0, q, 0);
+  frequency.connect(0, q, 1);
+  position.connect(0, base, 0);
+
+  q.connect(0, warpX, 0);
+  seedX.connect(0, warpX, 1);
+  q.connect(0, warpY, 0);
+  seedY.connect(0, warpY, 1);
+  warpX.connect(0, warp, 0);
+  warpY.connect(0, warp, 1);
+  warp.connect(0, warpS, 0);
   q.connect(0, warped, 0);
-  shift.connect(0, warped, 1);
-  warped.connect(0, fractal2, 0);
-  fractal2.connect(0, rift, 0);
-  rift.connect(0, plateau, 0);
-  plateau.connect(0, range, 0);
-  range.connect(0, output, 0);
+  warpS.connect(0, warped, 1);
+
+  q.connect(0, varN, 0);
+  seedV.connect(0, varN, 1);
+  varN.connect(0, tW, 0);
+  widthMin.connect(0, width, 0);
+  widthMax.connect(0, width, 1);
+  tW.connect(0, width, 2);
+  varN.connect(1, split, 0);
+  split.connect(0, tS, 0);
+  steepMin.connect(0, steep, 0);
+  steepMax.connect(0, steep, 1);
+  tS.connect(0, steep, 2);
+  split.connect(1, tD, 0);
+  depthMin.connect(0, depth, 0);
+  depthMax.connect(0, depth, 1);
+  tD.connect(0, depth, 2);
+
+  zero.connect(0, lbRift, 1);
+  one.connect(0, lbNear, 1);
+  one.connect(0, lbScale, 1);
+  width.connect(0, lbWidth, 1);
+  depth.connect(0, lbDepth, 1);
+
+  warped.connect(0, scaledQ, 0);
+  lbScale.connect(0, scaledQ, 1);
+  scaledQ.connect(0, voronoi, 0);
+  voronoi.connect(2, edge, 0);
+  edge.connect(0, dist, 0);
+  lbScale.connect(0, dist, 1);
+
+  dist.connect(0, t, 0);
+  lbWidth.connect(0, t, 1);
+  t.connect(0, tc, 0);
+  tc.connect(0, tPow, 0);
+  steep.connect(0, tPow, 1);
+  tPow.connect(0, h, 0);
+  h.connect(0, hm1, 0);
+  lbDepth.connect(0, dNear, 0);
+  lbNear.connect(0, dNear, 1);
+  dNear.connect(0, level, 0);
+  hm1.connect(0, level, 1);
+  lbRift.connect(0, riftN, 0);
+  level.connect(0, riftN, 1);
+  riftN.connect(0, lbRift, 0);
+
+  lbScale.connect(0, scaleN, 0);
+  lac.connect(0, scaleN, 1);
+  scaleN.connect(0, lbScale, 0);
+  lbWidth.connect(0, widthN, 0);
+  lac.connect(0, widthN, 1);
+  widthN.connect(0, lbWidth, 0);
+  lbDepth.connect(0, depthN, 0);
+  gain.connect(0, depthN, 1);
+  depthN.connect(0, lbDepth, 0);
+  dist.connect(0, u, 0);
+  scaleN.connect(0, u, 1);
+  u.connect(0, reach, 0);
+  reach.connect(0, far, 0);
+  lbNear.connect(0, nearN, 0);
+  far.connect(0, nearN, 1);
+  nearN.connect(0, lbNear, 0);
+
+  base.connect(0, damped, 0);
+  relief.connect(0, damped, 1);
+  damped.connect(0, sum, 0);
+  riftN.connect(0, sum, 1);
+  sum.connect(0, output, 0);
 }
 
 const BUILDERS: Record<ExampleGraph, (graph: LGraph) => void> = {

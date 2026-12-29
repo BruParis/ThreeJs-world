@@ -62,9 +62,11 @@ vec3 d_smoothstep(float e0, float e1, vec3 a) {
 vec3 d_sin(vec3 a) { return vec3(sin(a.x), cos(a.x) * a.yz); }
 
 // sign(a) |a|^k
-vec3 d_pow(vec3 a, float k) {
-  float m = abs(a.x);
-  return vec3(sign(a.x) * pow(m, k), k * pow(max(m, 1e-6), k - 1.0) * a.yz);
+// sign(a) |a|^k
+vec3 d_pow(vec3 a, vec3 k) {
+  float m = max(abs(a.x), 1e-6);
+  float v = pow(m, k.x);
+  return vec3(sign(a.x) * v, k.x * pow(m, k.x - 1.0) * a.yz + sign(a.x) * v * log(m) * k.yz);
 }
 
 vec3 d_div(vec3 a, vec3 b) {

@@ -212,23 +212,33 @@ export class TerrainParams {
   gaussianParams: GaussianParams = { sigma: 0.4, amplitude: 1.0 };
   noiseParams: NoiseParams = { seed: 42, scale: 2.0, octaves: 4, persistence: 0.5, lacunarity: 2.0 };
   fractalNoiseParams: FractalNoiseParams = { freq: 3.0, octaves: 3, lacunarity: 2.0, gain: 0.1, amp: 0.33 };
-  /** Parameters of the noise collection (noiseCollection3.glsl), by noise type. */
+  /**
+   * Parameters of the noise collection (noiseCollection3.glsl), by noise type.
+   * The Rift noise cuts its rifts into the fractal noise: it shares fractalNoiseParams.
+   */
   collectionNoiseParams: Record<number, FractalNoiseParams> = {
     [NOISE_TYPE_GABOR]:   { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
     [NOISE_TYPE_WORLEY]:  { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
     [NOISE_TYPE_CURL]:    { freq: 3.0, octaves: 1, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
     [NOISE_TYPE_STONE]:   { freq: 1.0, octaves: 6, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
-    [NOISE_TYPE_RIFT]:    { freq: 0.3, octaves: 3, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
+    [NOISE_TYPE_RIFT]:    this.fractalNoiseParams,
   };
   noiseType: number = NOISE_TYPE_FRACTAL;
+  /** Rift noise: size of the rift cells, km. */
+  riftSpacingKm = 333;
+  /** Rift noise: rift levels (each one finer, branching off the levels before). */
+  riftLevels = 1;
   /** Rift noise: distance from the rift line to the plateau, km (varies between min and max). */
-  riftWidthMinKm = 20;
-  riftWidthMaxKm = 60;
+  riftWidthMinKm = 10;
+  riftWidthMaxKm = 25;
   /** Rift noise: exponent of the trench profile (1 = rounded valley, higher = flat floor and steep walls), min and max. */
   riftSteepnessMin = 1.0;
   riftSteepnessMax = 4.0;
-  /** Rift noise: share of the fractal noise (fractalNoiseParams) added to the rift profile. */
-  riftPlateauRelief = 0.85;
+  /** Rift noise: depth of the rift floor below the plateau, km at amp scale 1, min and max. */
+  riftDepthMinKm = 0.4;
+  riftDepthMaxKm = 1.0;
+  /** Rift noise: share of the fractal noise kept on the plateaus and in the rifts. */
+  riftPlateauRelief = 0.5;
 
   /** Uniform shift applied to the elevation before the sea-level test. */
   elevationOffset = 0.0;
@@ -313,7 +323,7 @@ export class TerrainParams {
    */
   biomeBaseLevel: BiomeValues = {
     [BIOME_STANDARD]:         0.43,
-    [BIOME_BASIN]:            0.40,   // sedimentary lowlands
+    [BIOME_BASIN]:            0.45,   // sedimentary lowlands
     [BIOME_EXTENDED_CRUST]:   0.40,   // thinned, rifted crust
     [BIOME_PLATFORM]:         0.42,
     [BIOME_SHIELD]:           0.43,   // old, flat cratons
