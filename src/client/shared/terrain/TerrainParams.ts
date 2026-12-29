@@ -223,7 +223,7 @@ export class TerrainParams {
     [NOISE_TYPE_STONE]:   { freq: 1.0, octaves: 6, lacunarity: 2.0, gain: 0.5, amp: 0.33 },
     [NOISE_TYPE_RIFT]:    this.fractalNoiseParams,
   };
-  noiseType: number = NOISE_TYPE_FRACTAL;
+  noiseType: number = NOISE_TYPE_BIOME;
   /** Rift noise: size of the rift cells, km. */
   riftSpacingKm = 333;
   /** Rift noise: rift levels (each one finer, branching off the levels before). */

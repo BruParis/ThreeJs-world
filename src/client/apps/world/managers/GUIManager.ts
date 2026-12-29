@@ -8,6 +8,7 @@ import { GEOLOGY_TYPE_LEGEND, getGeologicalTypeColor } from '../visualization/Ge
 import { LODTileRenderer } from '../lod/LODTileRenderer';
 import { LODColorMode } from '../lod/TileShaderPatchOperation';
 import { FlyCam } from '@core/FlyCam';
+import { SurfaceAxes } from '../visualization/SurfaceAxes';
 
 const MIN_DEGREE = 0;
 const MAX_DEGREE = 7;
@@ -221,7 +222,8 @@ export class GUIManager {
     flyCam: FlyCam,
     lodRenderer: LODTileRenderer,
     onColorModeChange: (mode: LODColorMode) => void,
-    onFlyCamToggle: (enabled: boolean) => void
+    onFlyCamToggle: (enabled: boolean) => void,
+    surfaceAxes: SurfaceAxes
   ): void {
     this.lodRenderer       = lodRenderer;
     this.onColorModeChange = onColorModeChange;
@@ -268,6 +270,9 @@ export class GUIManager {
     lodFolder.addBinding(errorParams, 'error', {
       label: 'Screen Error', min: 4, max: 256, step: 4,
     }).on('change', ({ value }) => lodRenderer.setTargetScreenSpaceError(value));
+
+    lodFolder.addBinding(surfaceAxes, 'enabled', { label: 'Axes' });
+    lodFolder.addBinding(surfaceAxes, 'lengthKm', { label: 'Axes length (km)', min: 1, max: 1000, step: 1 });
   }
 
   /** Refreshes all read-only stat bindings from their source objects. */

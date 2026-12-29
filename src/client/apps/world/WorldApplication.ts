@@ -14,6 +14,7 @@ import { TileShaderPatchOperation, LODColorMode, SURFACE_OFFSET } from './lod/Ti
 import { TerrainPatchOperation } from './lod/TerrainPatchOperation';
 import { TileBiomeBoundaries } from './lod/TileBiomeBoundaries';
 import { TerrainPatchOutline } from './visualization/TerrainPatchOutline';
+import { SurfaceAxes } from './visualization/SurfaceAxes';
 import { kmToDistance } from '../../shared/world/World';
 import { terrainParams, type TerrainChange } from '../../shared/terrain/TerrainParams';
 import { TERRAIN_DEBUG_BASE_AMPLITUDE, TERRAIN_DEBUG_BASE_ELEVATION, TERRAIN_DEBUG_ELEVATION } from '@core/shaders/terrainSampleGLSL';
@@ -38,6 +39,7 @@ export class WorldApplication implements TabApplication {
   private guiManager: GUIManager | null = null;
   private terrainGUIManager: TerrainGUIManager | null = null;
   private terrainPatchOutline: TerrainPatchOutline | null = null;
+  private surfaceAxes: SurfaceAxes | null = null;
 
   private flyCam: FlyCam | null = null;
   /** Flat tectonic overlays (plate / geology / LOD level colors). */
@@ -167,6 +169,13 @@ export class WorldApplication implements TabApplication {
     if (!applied) this.lodTileRenderer!.invalidate();
   }
 
+  /** Radius of the rendered LOD surface in a unit direction. */
+  private surfaceRadiusAt(dir: THREE.Vector3): number {
+    return this.isTerrainActive()
+      ? this.terrainPatchOperation!.sampleSurfaceRadiusAt(dir)
+      : this.patchOperation!.sampleSurfaceRadiusAt(dir);
+  }
+
   /** Lights for the terrain material; the other materials of this scene are unlit. */
   private addTerrainLights(): void {
     const scene = this.sceneManager.getScene();
@@ -222,6 +231,7 @@ export class WorldApplication implements TabApplication {
       this.tectonicManager.setOnPlatesChanged(() => this.onPlatesChanged());
       this.lodTileRenderer = new LODTileRenderer(this.sceneManager.getScene(), this.patchOperation);
       this.addTerrainLights();
+      this.surfaceAxes = new SurfaceAxes(this.sceneManager.getScene());
       this.unsubscribeTerrainParams = terrainParams.onChange((change) => this.onTerrainParamsChanged(change));
 
       // First-time initialization (also builds tectonic system + tile quad tree)
@@ -241,7 +251,8 @@ export class WorldApplication implements TabApplication {
         this.flyCam,
         this.lodTileRenderer,
         (mode) => this.onColorModeChange(mode),
-        (enabled) => this.onFlyCamToggle(enabled)
+        (enabled) => this.onFlyCamToggle(enabled),
+        this.surfaceAxes!
       );
 
       // Terrain GUI (separate pane; the terrain itself is edited in the Terrain tab)
@@ -302,14 +313,18 @@ export class WorldApplication implements TabApplication {
     if (this.flyCam && this.patchOperation && this.terrainPatchOperation) {
       const cam = this.flyCam.camera;
       this._footDir.copy(cam.position).normalize();
-      const terrainRadius  = this.isTerrainActive()
-        ? this.terrainPatchOperation.sampleSurfaceRadiusAt(this._footDir)
-        : this.patchOperation.sampleSurfaceRadiusAt(this._footDir);
+      const terrainRadius  = this.surfaceRadiusAt(this._footDir);
       const floorRadius    = terrainRadius + kmToDistance(WorldApplication.GROUND_CLEARANCE_KM);
       if (cam.position.length() < floorRadius) {
         cam.position.setLength(floorRadius);
       }
     }
+
+    this.surfaceAxes?.update(
+      this.sceneManager.getActiveCamera(),
+      (dir) => this.surfaceRadiusAt(dir),
+      terrainParams.elevationDisplayScale,
+    );
 
     // Compute LOD camera: fly cam always drives LOD (same pattern as QuadTree tab)
     const lodCamera = this.flyCam?.camera ?? this.sceneManager.getCamera();
@@ -331,6 +346,7 @@ export class WorldApplication implements TabApplication {
     this.unsubscribeTerrainParams = null;
     this.terrainGUIManager?.dispose();
     this.terrainPatchOutline?.dispose();
+    this.surfaceAxes?.dispose();
 
     this.flyCam?.dispose();
     this.lodTileRenderer?.dispose();
