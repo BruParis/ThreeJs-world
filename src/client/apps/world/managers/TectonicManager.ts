@@ -15,6 +15,7 @@ import {
 import { recomputeOrogenyForBoundary } from '../tectonics/simulation/Orogeny';
 import { getPlateColor, PlateDisplayMode } from '../visualization/PlateColors';
 import { getGeologicalColor } from '../visualization/GeologyColors';
+import { assignStripeToTriangle, setSubmergedStripesEnabled } from '../visualization/SubmergedStripes';
 import { CLIMATE_TYPES } from '../../../shared/biome/Climate';
 import {
   splitPlateFromTile,
@@ -26,7 +27,7 @@ import { VisualizationManager } from './VisualizationManager';
 import { SceneManager } from './SceneManager';
 import { TileQuadTree, defaultLevelForDegree } from '../tectonics/TileQuadTree';
 import { applyContinentalBreakup } from '../tectonics/simulation/Continents';
-import { computeOceanAreaFraction, countLandMasses } from '../tectonics/simulation/OceanicCrust';
+import { computeOceanicCrustAreaFraction, computeSeaAreaFraction, countLandMasses } from '../tectonics/simulation/OceanicCrust';
 import { idToHSLColor, assignColorToTriangle } from '../../../shared/utils/ColorUtils';
 
 /**
@@ -44,13 +45,16 @@ export class TectonicManager {
   private recomputeOrogenyMode: boolean = false;
 
   /** Target fraction of the planet area covered by oceanic crust */
-  private oceanAreaFraction: number = 0.65;
+  private oceanAreaFraction: number = 0.6;
+
+  /** Target fraction of the planet area covered by the sea (oceanic crust and shelf seas) */
+  private seaAreaFraction: number = 0.71;
 
   /** Number of continents the continental plates are split into */
   private continentCount: number = 3;
 
-  /** Results of the last build: actual oceanic area fraction and number of continents */
-  private genesisStats = { oceanAreaFraction: 0, continents: 0 };
+  /** Results of the last build: actual oceanic crust and sea area fractions, number of continents */
+  private genesisStats = { oceanAreaFraction: 0, seaAreaFraction: 0, continents: 0 };
 
   // Callback for when noise display should be checked
   private checkNoiseDisplayEnabled: (() => boolean) | null = null;
@@ -94,8 +98,11 @@ export class TectonicManager {
    * Refreshes the plate visualization based on the current display mode.
    */
   public refreshPlateDisplay(): void {
+    const noiseDisplay = !!this.checkNoiseDisplayEnabled && this.checkNoiseDisplayEnabled();
+    setSubmergedStripesEnabled(this.visualizationManager.getDualMaterial(), this.geologyDisplayEnabled && !noiseDisplay);
+
     // Noise display takes highest priority when enabled
-    if (this.checkNoiseDisplayEnabled && this.checkNoiseDisplayEnabled()) {
+    if (noiseDisplay) {
       if (this.applyNoiseColors) {
         this.applyNoiseColors();
       }
@@ -163,6 +170,15 @@ export class TectonicManager {
     this.oceanAreaFraction = fraction;
   }
 
+  public getSeaAreaFraction(): number {
+    return this.seaAreaFraction;
+  }
+
+  /** Sets the target sea area fraction, used by the next rebuild. */
+  public setSeaAreaFraction(fraction: number): void {
+    this.seaAreaFraction = fraction;
+  }
+
   public getContinentCount(): number {
     return this.continentCount;
   }
@@ -173,7 +189,7 @@ export class TectonicManager {
   }
 
   /** Results of the last build (the returned object is updated in place by each rebuild). */
-  public getGenesisStats(): { oceanAreaFraction: number; continents: number } {
+  public getGenesisStats(): { oceanAreaFraction: number; seaAreaFraction: number; continents: number } {
     return this.genesisStats;
   }
 
@@ -218,9 +234,10 @@ export class TectonicManager {
     createMicroplates(this.tectonicSystem);
 
     // Assign geological types to tiles (orogeny at convergent boundaries)
-    assignGeologicalTypes(this.tectonicSystem, this.oceanAreaFraction);
+    assignGeologicalTypes(this.tectonicSystem, this.oceanAreaFraction, this.seaAreaFraction);
 
-    this.genesisStats.oceanAreaFraction = computeOceanAreaFraction(this.tectonicSystem);
+    this.genesisStats.oceanAreaFraction = computeOceanicCrustAreaFraction(this.tectonicSystem);
+    this.genesisStats.seaAreaFraction = computeSeaAreaFraction(this.tectonicSystem);
     this.genesisStats.continents = countLandMasses(this.tectonicSystem);
     console.log(`Continents: wanted ${this.continentCount}, got ${this.genesisStats.continents}`);
 
@@ -460,6 +477,7 @@ export class TectonicManager {
           const origFaceIdx = dualMesh.geometry.userData.halfedge2FaceMap.get(auxHe.id);
           if (origFaceIdx !== undefined) {
             assignColorToTriangle(dualMesh.geometry, origFaceIdx, geoColor);
+            assignStripeToTriangle(dualMesh.geometry, origFaceIdx, tile.submerged ? 1 : 0);
           } else {
             console.warn('No face found for halfedge id:', auxHe.id);
           }

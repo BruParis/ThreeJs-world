@@ -67,10 +67,11 @@ export const OROGEN_BIOMES: Record<GeologicalIntensity, number> = {
 };
 
 /**
- * Biome of a tile: its geological type. Ocean: oceanic crust and island arcs, except the
- * VERY_HIGH island arc tiles, which are islands (see isSeaTile).
+ * Biome of a tile: its geological type. Ocean: submerged tiles, oceanic crust and island arcs,
+ * except the VERY_HIGH island arc tiles, which are islands (see isSeaTile).
  */
 export function tileBiome(tile: Tile): number {
+  if (tile.submerged) return BIOME_OCEAN;
   if (tile.geologicalType === GeologicalType.OROGEN) return OROGEN_BIOMES[tile.geologicalIntensity];
   if (tile.geologicalType === GeologicalType.ISLAND_ARC && !isSeaTile(tile)) return BIOME_OROGEN_HIGH;
   return GEOLOGY_BIOMES[tile.geologicalType];

@@ -8,6 +8,9 @@
  * Mode 0 resolves which tile a fragment belongs to with an exact spherical
  * polygon containment test, then outputs the tile's color.
  *
+ * Submerged tiles (row 1 .w = 1) get diagonal screen-space stripes of uStripeColor over their
+ * color, with a period of uStripePeriodPx pixels.
+ *
  * Containment test:
  *   For each directed edge va→vb in CW order:  dot(cross(va, vb), p) <= 0
  *   A point p is inside iff it passes all edge tests.
@@ -18,6 +21,8 @@ uniform highp sampler2D uTileData;
 uniform int uNumTiles;
 uniform int uColorMode;  // 0 = tile color, 3 = LOD level
 uniform vec3 uLodColor;
+uniform float uStripePeriodPx;
+uniform vec3 uStripeColor;
 
 in vec3 vSphereNormal;
 
@@ -25,6 +30,12 @@ out vec4 fragColor;
 
 const int MAX_TILES = 256;
 const int MAX_VERTS = 8;
+
+vec3 stripes(vec3 color) {
+  float s = (gl_FragCoord.x + gl_FragCoord.y) / uStripePeriodPx;
+  float stripe = step(0.5, fract(s));
+  return mix(color, uStripeColor, stripe);
+}
 
 void main() {
 
@@ -60,7 +71,8 @@ void main() {
     }
 
     if (inside) {
-      fragColor = vec4(color, 1.0);
+      bool submerged = texelFetch(uTileData, ivec2(i, 1), 0).w > 0.5;
+      fragColor = vec4(submerged ? stripes(color) : color, 1.0);
       return;
     }
   }

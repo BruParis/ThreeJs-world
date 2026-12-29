@@ -30,6 +30,8 @@ export class Tile {
   readonly area: number;
   geologicalType: GeologicalType = GeologicalType.UNKNOWN;
   geologicalIntensity: GeologicalIntensity = GeologicalIntensity.NONE;
+  /** Land tile flooded by the shelf seas: plain sea, keeps its geological type for display */
+  submerged: boolean = false;
   climate: ClimateCode = DEFAULT_CLIMATE;
 
   *loop(): IterableIterator<Halfedge> {

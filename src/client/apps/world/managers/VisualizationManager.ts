@@ -5,7 +5,9 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { HalfedgeGraph } from '@core/halfedge/HalfedgeGraph';
 import { Halfedge } from '@core/halfedge/Halfedge';
-import { TectonicSystem, PlateBoundary, BoundaryEdge, Tile, Plate } from '../tectonics/data/Plate';
+import { TectonicSystem, PlateBoundary, BoundaryEdge, Tile, Plate, GeologicalType } from '../tectonics/data/Plate';
+import { enableSubmergedStripes } from '../visualization/SubmergedStripes';
+import { GEOLOGICAL_TYPE_BASE_COLORS } from '../visualization/GeologyColors';
 import {
   makeBufferGeometryFromHalfedgeGraph,
   makeBufferGeometryFromLoops,
@@ -113,6 +115,7 @@ export class VisualizationManager {
       visible: true,
       side: THREE.FrontSide,
     });
+    enableSubmergedStripes(this.dualMaterial, GEOLOGICAL_TYPE_BASE_COLORS[GeologicalType.OCEANIC_CRUST]);
 
     this.graphLinesMaterial = new LineMaterial({
       linewidth: 2,

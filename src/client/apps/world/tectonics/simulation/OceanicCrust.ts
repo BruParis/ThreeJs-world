@@ -2,7 +2,7 @@ import { Tile, PlateCategory, BoundaryEdge, BoundaryType, GeologicalType, Tecton
 import { MinHeap } from '../../../../shared/utils/MinHeap';
 import { WORLD_RADIUS_KM } from '../../../../shared/world/World';
 import { PerlinNoise3D } from '@core/noise/PerlinNoise';
-import { getNeighborTilesInPlate, isSeaTile } from './GeologyUtils';
+import { getNeighborTilesInPlate, hasOceanicCrust, isSeaTile } from './GeologyUtils';
 
 // ============================================================================
 // Oceanic Plate Tiles
@@ -279,9 +279,26 @@ function spreadOceanFromRidges(tectonicSystem: TectonicSystem, oceanAreaFraction
 const MIN_CONTINENT_AREA_FRACTION = 0.01;
 
 /**
+ * Fraction of the planet area covered by oceanic crust (hasOceanicCrust).
+ */
+export function computeOceanicCrustAreaFraction(tectonicSystem: TectonicSystem): number {
+  let totalArea = 0;
+  let oceanArea = 0;
+  for (const plate of tectonicSystem.plates) {
+    for (const tile of plate.tiles) {
+      totalArea += tile.area;
+      if (hasOceanicCrust(tile)) {
+        oceanArea += tile.area;
+      }
+    }
+  }
+  return totalArea > 0 ? oceanArea / totalArea : 0;
+}
+
+/**
  * Fraction of the planet area covered by sea tiles (isSeaTile).
  */
-export function computeOceanAreaFraction(tectonicSystem: TectonicSystem): number {
+export function computeSeaAreaFraction(tectonicSystem: TectonicSystem): number {
   let totalArea = 0;
   let oceanArea = 0;
   for (const plate of tectonicSystem.plates) {

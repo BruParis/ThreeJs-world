@@ -8,9 +8,13 @@ export function hasOceanicCrust(tile: Tile): boolean {
 }
 
 /**
- * True for tiles under the sea: oceanic crust, except VERY_HIGH island arc tiles (islands).
+ * True for tiles under the sea: submerged tiles and oceanic crust, except VERY_HIGH island arc
+ * tiles (islands).
  */
 export function isSeaTile(tile: Tile): boolean {
+  if (tile.submerged) {
+    return true;
+  }
   if (tile.geologicalType === GeologicalType.ISLAND_ARC) {
     return tile.geologicalIntensity !== GeologicalIntensity.VERY_HIGH;
   }

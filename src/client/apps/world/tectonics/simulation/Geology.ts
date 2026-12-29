@@ -10,6 +10,7 @@ import { assignOceanicCrustType } from './OceanicCrust';
 import { assignForelandBasins, assignRiftBasins, assignIntracratonicBasins } from './Basin';
 import { assignIgneousProvinces } from './IgneousProvince';
 import { assignTransformGeology } from './TransformGeology';
+import { assignExtendedCrust, floodShelfSeas } from './ShelfSea';
 
 // ============================================================================
 // Main Entry Point
@@ -25,20 +26,24 @@ import { assignTransformGeology } from './TransformGeology';
  * 2. Active orogeny (outside oceanic crust) and island arcs (on oceanic crust) at convergent boundaries
  * 3. Fold-and-thrust belts at the periphery of orogeny zones
  * 4. Igneous provinces (LIPs)
- * 5. Transform boundary geology (pull-apart basins at releasing bends)
- * 6. Foreland basins behind orogeny at convergent boundaries
- * 7. Rift basins at continental/continental divergent boundaries
- * 8. Ancient orogeny zones (remnants of former mountain belts)
- * 9. Shield zones (ancient cratonic cores)
- * 10. Intracratonic basins within shield/platform regions
+ * 5. Extended crust along the passive margins
+ * 6. Transform boundary geology (pull-apart basins at releasing bends)
+ * 7. Foreland basins behind orogeny at convergent boundaries
+ * 8. Rift basins at continental/continental divergent boundaries
+ * 9. Ancient orogeny zones (remnants of former mountain belts)
+ * 10. Shield zones (ancient cratonic cores)
+ * 11. Intracratonic basins within shield/platform regions
+ * 12. Shelf seas: land tiles flooded (Tile.submerged) until the sea reaches seaAreaFraction
  * @param oceanAreaFraction Target fraction of the planet area covered by oceanic crust
+ * @param seaAreaFraction Target fraction of the planet area covered by the sea
  */
-function assignGeologicalTypes(tectonicSystem: TectonicSystem, oceanAreaFraction: number): void {
+function assignGeologicalTypes(tectonicSystem: TectonicSystem, oceanAreaFraction: number, seaAreaFraction: number): void {
   // Reset all tiles
   for (const plate of tectonicSystem.plates) {
     for (const tile of plate.tiles) {
       tile.geologicalType = GeologicalType.UNKNOWN;
       tile.geologicalIntensity = GeologicalIntensity.NONE;
+      tile.submerged = false;
     }
   }
 
@@ -54,6 +59,9 @@ function assignGeologicalTypes(tectonicSystem: TectonicSystem, oceanAreaFraction
 
   // Assign igneous provinces (LIPs) on unassigned tiles
   assignIgneousProvinces(tectonicSystem);
+
+  // Assign extended crust along the passive margins
+  assignExtendedCrust(tectonicSystem);
 
   // Assign transform boundary geology (pull-apart basins at releasing bends)
   assignTransformGeology(tectonicSystem);
@@ -72,6 +80,9 @@ function assignGeologicalTypes(tectonicSystem: TectonicSystem, oceanAreaFraction
 
   // Assign intracratonic basins within shield/platform regions (Case 3)
   assignIntracratonicBasins(tectonicSystem);
+
+  // Flood the shelf seas
+  floodShelfSeas(tectonicSystem, seaAreaFraction);
 }
 
 // Re-export for backward compatibility

@@ -14,17 +14,19 @@
  *
  * DataTexture layout  (width = numTiles, height = 1 + MAX_VERTS, RGBA Float32)
  *   Row 0 :  (r, g, b, numVertices)
- *   Row 1+j: (vx, vy, vz, 0)  — j-th polygon vertex on the unit sphere
+ *   Row 1+j: (vx, vy, vz, w)  — j-th polygon vertex on the unit sphere;
+ *            w of row 1 = 1 for submerged tiles in geology mode (striped), else 0
  */
 
 import * as THREE from 'three';
 import { QuadrantSpec } from '@core/quadtree';
 import { CubeFace, ProjectionManager } from '@core/geometry/SphereProjection';
 import { TileQuadTree } from '../tectonics/TileQuadTree';
-import { Tile } from '../tectonics/data/Plate';
+import { Tile, GeologicalType } from '../tectonics/data/Plate';
 import { getPlateColor } from '../visualization/PlateColors';
 import { collectQuadrantTiles } from './TileBiomeBoundaries';
-import { getGeologicalColor } from '../visualization/GeologyColors';
+import { getGeologicalColor, GEOLOGICAL_TYPE_BASE_COLORS } from '../visualization/GeologyColors';
+import { SUBMERGED_STRIPE_PERIOD_PX } from '../visualization/SubmergedStripes';
 import { CLIMATE_TYPES } from '../../../shared/biome/Climate';
 import { IPatchOperation } from './IPatchOperation';
 import { tileVertexShader } from './shaders/tileVert';
@@ -124,6 +126,7 @@ export class TileShaderPatchOperation implements IPatchOperation {
         if (verts.length >= MAX_VERTS) break;
       }
       const nv = verts.length;
+      const striped = this.colorMode === LODColorMode.GEOLOGY && tile.submerged;
 
       // Row 0: (r, g, b, nv)
       const r0 = (0 * texWidth + i) * 4;
@@ -138,7 +141,7 @@ export class TileShaderPatchOperation implements IPatchOperation {
           texData[rj + 0] = verts[j].x;
           texData[rj + 1] = verts[j].y;
           texData[rj + 2] = verts[j].z;
-          texData[rj + 3] = 0;
+          texData[rj + 3] = j === 0 && striped ? 1 : 0;
         } else {
           texData[rj + 0] = 0; texData[rj + 1] = 0; texData[rj + 2] = 0; texData[rj + 3] = 0;
         }
@@ -195,6 +198,8 @@ export class TileShaderPatchOperation implements IPatchOperation {
         uSphereOffset: { value: SURFACE_OFFSET },
         uColorMode:    { value: this.colorMode === LODColorMode.LOD ? 3 : 0 },
         uLodColor:     { value: this.levelColor(spec.level) },
+        uStripePeriodPx: { value: SUBMERGED_STRIPE_PERIOD_PX * window.devicePixelRatio },
+        uStripeColor:  { value: new THREE.Vector3(...GEOLOGICAL_TYPE_BASE_COLORS[GeologicalType.OCEANIC_CRUST]) },
       },
       vertexShader:   tileVertexShader,
       fragmentShader: tileFragmentShader,

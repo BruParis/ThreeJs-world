@@ -87,13 +87,24 @@ export class GUIManager {
 
     const oceanState = { fraction: this.tectonicManager.getOceanAreaFraction() };
     genesisFolder.addBinding(oceanState, 'fraction', {
-      label: 'Ocean area', min: 0.3, max: 0.9, step: 0.05,
+      label: 'Oceanic crust', min: 0.3, max: 0.9, step: 0.01,
     }).on('change', ({ value }) => {
       this.tectonicManager.setOceanAreaFraction(value);
       rebuildPlates();
     });
     genesisFolder.addBinding(genesisStats, 'oceanAreaFraction', {
-      label: 'Ocean (actual)', readonly: true, format: (v: number) => `${(v * 100).toFixed(1)}%`,
+      label: 'Oceanic (actual)', readonly: true, format: (v: number) => `${(v * 100).toFixed(1)}%`,
+    });
+
+    const seaState = { fraction: this.tectonicManager.getSeaAreaFraction() };
+    genesisFolder.addBinding(seaState, 'fraction', {
+      label: 'Sea', min: 0.3, max: 0.95, step: 0.01,
+    }).on('change', ({ value }) => {
+      this.tectonicManager.setSeaAreaFraction(value);
+      rebuildPlates();
+    });
+    genesisFolder.addBinding(genesisStats, 'seaAreaFraction', {
+      label: 'Sea (actual)', readonly: true, format: (v: number) => `${(v * 100).toFixed(1)}%`,
     });
 
     const continentState = { count: this.tectonicManager.getContinentCount() };
