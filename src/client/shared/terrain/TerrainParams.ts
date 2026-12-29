@@ -230,7 +230,7 @@ export class TerrainParams {
   riftLevels = 1;
   /** Rift noise: distance from the rift line to the plateau, km (varies between min and max). */
   riftWidthMinKm = 10;
-  riftWidthMaxKm = 25;
+  riftWidthMaxKm = 50;
   /** Rift noise: exponent of the trench profile (1 = rounded valley, higher = flat floor and steep walls), min and max. */
   riftSteepnessMin = 1.0;
   riftSteepnessMax = 4.0;

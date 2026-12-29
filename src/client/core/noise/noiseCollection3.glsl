@@ -164,23 +164,24 @@ vec4 _riftCellEdge(vec3 q, vec3 up) {
 // RIFT_LEVEL_GAIN, present only near the rifts of the levels before.  The
 // levels stop once the rift width is below the texel.
 // Trench: depth · (1 - h), h = smoothstep(0, 1, t^steepness),
-// t = distance to the edge / width.  Width, steepness and depth vary between
-// their min and max with the value and two slope components of one
-// single-octave noise at the cell frequency.
+// t = distance to the edge / width.  Width varies between its min and max
+// with the first warp noise; steepness and depth with two slope components of
+// one single-octave noise at the cell frequency.
 // Returns vec4(value, gradient); the gradient of the trenches leaves out the
 // warp and the variations.
 vec4 riftNoise3(vec3 p, vec3 up, float freq, int octaves, float lacunarity, float gain, float texelSize) {
   vec4 base = FractalNoise3(p, freq, octaves, lacunarity, gain, texelSize);
 
   float cf        = uRiftCellFreq;
-  vec4  vn        = FractalNoise3(p + vec3(19.1, 7.3, 43.7), cf, 1, 2.0, 0.5, texelSize);
-  float width     = mix(uRiftWidth.x, uRiftWidth.y, smoothstep(-0.5, 0.5, vn.x));
-  float steepness = mix(uRiftSteepness.x, uRiftSteepness.y, smoothstep(-1.0, 1.0, vn.y / cf));
-  float depth     = mix(uRiftDepth.x, uRiftDepth.y, smoothstep(-1.0, 1.0, vn.z / cf));
-
   vec3 warp = vec3(FractalNoise3(p + vec3(5.3, 47.1, 29.7), 2.0 * cf, 3, 2.0, 0.5, texelSize).x,
                    FractalNoise3(p + vec3(41.2, 3.7, 17.9), 2.0 * cf, 3, 2.0, 0.5, texelSize).x,
                    FractalNoise3(p + vec3(11.6, 29.3, 53.1), 2.0 * cf, 3, 2.0, 0.5, texelSize).x);
+
+  vec4  vn        = FractalNoise3(p + vec3(19.1, 7.3, 43.7), cf, 1, 2.0, 0.5, texelSize);
+  float width     = mix(uRiftWidth.x, uRiftWidth.y, smoothstep(-0.5, 0.5, warp.x));
+  float steepness = mix(uRiftSteepness.x, uRiftSteepness.y, smoothstep(-1.0, 1.0, vn.y / cf));
+  float depth     = mix(uRiftDepth.x, uRiftDepth.y, smoothstep(-1.0, 1.0, vn.z / cf));
+
   warp -= up * dot(warp, up);
   vec3 pw = p + RIFT_WARP * warp / cf;
 

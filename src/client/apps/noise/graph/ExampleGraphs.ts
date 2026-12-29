@@ -408,8 +408,8 @@ function buildWorley(graph: LGraph): void {
  * in cell units (q = Cell frequency · position):
  *   base         the fractal noise f at the position, as in the Basic example
  *   warp         q + 0.3 · (two fractal noises at 2 cells⁻¹)
- *   variations   one single-octave noise: value → width, slope x → steepness,
- *                slope y → depth, each between its min and max
+ *   variations   first warp noise → width; one single-octave noise:
+ *                slope x → steepness, slope y → depth; each between its min and max
  *   level loop   Loop 1, Steps = levels: Voronoi edges of cells of size
  *                1 / scale, distance d ≈ (F2 - F1) / 2 / scale; trench
  *                depth · near · (1 - smoothstep(0, 1, (d / width)^steepness));
@@ -432,7 +432,7 @@ function buildRift(graph: LGraph): void {
   const zero      = node(T.constant, { Value: 0 }, 'Zero');
   const one       = node(T.constant, { Value: 1 }, 'One');
   const widthMin  = node(T.constant, { Value: 0.06 }, 'Width min (cells)');
-  const widthMax  = node(T.constant, { Value: 0.18 }, 'Width max (cells)');
+  const widthMax  = node(T.constant, { Value: 0.36 }, 'Width max (cells)');
   const steepMin  = node(T.constant, { Value: 1 }, 'Steepness min');
   const steepMax  = node(T.constant, { Value: 4 }, 'Steepness max');
   const depthMin  = node(T.constant, { Value: 0.3 }, 'Depth min');
@@ -451,7 +451,7 @@ function buildRift(graph: LGraph): void {
   const warpS  = node(T.scaleOffset, { Scale: 0.3 }, 'Warp amount');
   const warped = node(T.add, {}, 'Warped q');
 
-  // Variations: one noise, value and slope.
+  // Variations: width from the first warp noise, the others from one noise's slope.
   const seedV = node(T.rng, { Seed: 11 });
   const varN  = node(T.fractal, { Frequency: 1, Octaves: 1 }, 'Variation noise');
   const tW    = node(T.smoothstep, { 'Edge 0': -0.5, 'Edge 1': 0.5 });
@@ -507,7 +507,7 @@ function buildRift(graph: LGraph): void {
   layout.nextColumn();
   layout.group('Base fractal noise', COLORS.start, [[base]]);
   layout.group('Warp of the cells', COLORS.start, [[seedX, warpX], [seedY, warpY], [warp, warpS, warped]]);
-  layout.group('Width, steepness, depth: one noise, between min and max', COLORS.start,
+  layout.group('Width, steepness, depth: between min and max', COLORS.start,
     [[seedV, varN, tW, width], [split, tS, steep], [tD, depth]]);
   layout.nextColumn();
   layout.group('Level loop state (Loop 1, Steps = levels)', COLORS.loop,
@@ -536,7 +536,7 @@ function buildRift(graph: LGraph): void {
 
   q.connect(0, varN, 0);
   seedV.connect(0, varN, 1);
-  varN.connect(0, tW, 0);
+  warpX.connect(0, tW, 0);
   widthMin.connect(0, width, 0);
   widthMax.connect(0, width, 1);
   tW.connect(0, width, 2);
